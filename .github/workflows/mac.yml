@@ -1,0 +1,33 @@
+name: Mac check
+on: push
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: ${{ matrix.side }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { side: ours, repo: waitmyhomie/Loom, ref: 9ee2da3248bdbdf5e124bff0e869d0c81c7acab3 }
+          - { side: main, repo: TelegramMessenger/Loom, ref: b22dec46b955f391c7645d6c77e4dc824732db5e }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode_26*.app
+          sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          swift --version
+      - name: Build everything with tests
+        run: swift build --build-tests
+      - name: Portable LoomUI and plugin tests
+        if: success() || failure()
+        run: swift test --skip-build --filter 'LoomUIPortableTests|ComposeTests|SceneVisibilityAndPanelTests|LayerHelpersTests|TabGroup|SegmentsFitMenuTintTests'
+      - name: Loom2D and Loom3D tests
+        if: success() || failure()
+        run: swift test --skip-build --filter 'Loom2DTests|Loom3DTests'
