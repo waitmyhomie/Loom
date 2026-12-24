@@ -1,0 +1,161 @@
+name: Linux microphone check
+on: push
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+      - name: Microphone tests
+        working-directory: Devkit/gpui
+        run: |
+          set -o pipefail
+          cargo test --features capture --locked --lib microphone 2>&1 | tee ../../rust.log
+          grep -E "test result: ok. [1-9]" ../../rust.log
+      - name: Broken on purpose
+        working-directory: Devkit/gpui
+        run: |
+          sed -i 's/!is_monitor(source) && is_wanted(source)/is_wanted(source)/; s/ && event.index == Some(source)$//' src/desktop/microphone.rs
+          git diff --stat
+          if cargo test --features capture --locked --lib microphone > ../../broken.log 2>&1; then echo "the tests missed it"; exit 1; fi
+          grep -E "^test .*FAILED|test result" ../../broken.log
+  unplug:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+      - name: Host library with and without the subscription
+        working-directory: Devkit/gpui
+        run: |
+          mkdir /tmp/work
+          cargo rustc --locked --lib --crate-type cdylib --features capture
+          cp target/debug/libloom_gpui.so /tmp/work/after.so
+          sed -i '/Command::Subscribe(SubscriptionMask::SOURCE)/d' src/desktop/microphone.rs
+          git diff --stat
+          cargo rustc --locked --lib --crate-type cdylib --features capture
+          cp target/debug/libloom_gpui.so /tmp/work/before.so
+      - name: Unplug on Ubuntu 24.04 and 26.04
+        run: |
+          cat > /tmp/work/unplug.py <<'P'
+          import ctypes,subprocess,sys,time
+          class Bytes(ctypes.Structure): _fields_=[('p',ctypes.c_void_p),('n',ctypes.c_size_t)]
+          h=ctypes.CDLL(sys.argv[1]); T=ctypes.CFUNCTYPE(None,ctypes.c_uint32); cb=T(lambda i:None)
+          h.loom_microphone_read.argtypes=[ctypes.c_uint32,Bytes]; h.loom_microphone_read.restype=ctypes.c_ssize_t
+          room=ctypes.create_string_buffer(1<<16)
+          def read():
+              total=0
+              while True:
+                  n=h.loom_microphone_read(1,Bytes(ctypes.addressof(room),len(room)))
+                  if n<=0: return total,n<0
+                  total+=n
+          m=subprocess.check_output(['pactl','load-module','module-null-sink','media.class=Audio/Source/Virtual','sink_name=mic','rate=48000','channel_map=mono'],text=True).strip()
+          time.sleep(1); subprocess.check_call(['pactl','set-default-source','mic'])
+          print(sys.argv[1],'open',h.loom_microphone_open(1,-1,cb))
+          time.sleep(2); print('bytes in two seconds',read())
+          subprocess.check_call(['pactl','unload-module',m]); start=time.time(); lost=False
+          while time.time()-start<8 and not lost: time.sleep(.05); lost=read()[1]
+          print(sys.argv[1],'ended after unplugging:',lost,round(time.time()-start,2),'s'); h.loom_microphone_close(1)
+          P
+          cat > /tmp/work/run.sh <<'S'
+          export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq pipewire pipewire-pulse wireplumber pulseaudio-utils dbus python3 libasound2t64 libfontconfig1 libwayland-client0 libx11-xcb1 libxcb-randr0 libxcb-xfixes0 libxkbcommon0 libxkbcommon-x11-0 > /dev/null 2>&1
+          mkdir -p -m 700 /run/me; export XDG_RUNTIME_DIR=/run/me
+          dbus-run-session -- bash -c 'pipewire 2>/dev/null & sleep 1; wireplumber 2>/dev/null & sleep 2; pipewire-pulse 2>/dev/null & sleep 2; pactl info | grep "Server Name"; for v in before after; do timeout 40 python3 /work/unplug.py /work/$v.so; done; kill %1 %2 %3'
+          S
+          for u in 24.04 26.04; do echo "== Ubuntu $u"; timeout 400 docker run --rm -v /tmp/work:/work ubuntu:$u bash /work/run.sh | tee /tmp/$u.log; done
+          grep -q "after.so ended after unplugging: True" /tmp/24.04.log; grep -q "after.so ended after unplugging: True" /tmp/26.04.log
+  desktop:
+    runs-on: ubuntu-24.04
+    env:
+      LOOM_HOST_AVX2: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/telegram-macos
+          ref: loom
+          sparse-checkout: packages/PlatformServices
+      - uses: actions/checkout@v4
+        with:
+          path: packages/Loom
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config fonts-dejavu-core pulseaudio pulseaudio-utils pipewire pipewire-pulse wireplumber dbus-daemon
+          curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc | gpg --batch --import -
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: Host library
+        working-directory: packages/Loom/Devkit/gpui
+        run: |
+          cargo rustc --release --locked --lib --crate-type cdylib --features capture -- -C link-arg=-Wl,-soname,libloom_gpui.so
+          ls -la target/release/libloom_gpui.so
+      - name: Build
+        working-directory: packages/Loom/Devkit/desktop
+        run: LD_LIBRARY_PATH=$PWD/../gpui/target/release swift build --build-tests
+      - name: Linux tests
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          set -o pipefail
+          export LD_LIBRARY_PATH=$PWD/../gpui/target/release
+          swift test --skip-build --filter 'LinuxPortalTests' 2>&1 | tee tests.log
+          grep -E "Executed [1-9]" tests.log
+      - name: Record
+        if: always()
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          export LD_LIBRARY_PATH=$PWD/../gpui/target/release
+          python3 -c "import math,struct,wave; w=wave.open('/tmp/tone.wav','wb'); w.setparams((1,2,48000,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h', int(12000*math.sin(2*math.pi*440*i/48000))) for i in range(48000*40)))"
+          cat > /tmp/look.py <<'P'
+          import cmath,math,struct,sys
+          b=open(sys.argv[1],'rb').read(); s=struct.unpack('<%dh'%(len(b)//2),b); n=4800
+          parts=[sum(v*cmath.exp(-2j*math.pi*440*(k+i)/48000) for i,v in enumerate(s[k:k+n]))*2/n for k in range(0,len(s)-n+1,n)]
+          low=sum(abs(p)<11000 for p in parts); jumps=sum(abs(cmath.phase(b/a))>0.05 for a,b in zip(parts,parts[1:]) if abs(a) and abs(b))
+          print(sys.argv[1],'seconds',len(s)/48000,'peak',max(map(abs,s)),'blocks',len(parts),'quieter',low,'phase jumps',jumps)
+          sys.exit(low+jumps>int(sys.argv[2]))
+          P
+          cat > /tmp/record.sh <<'S'
+          pactl load-module module-null-sink sink_name=speakers rate=48000
+          pactl load-module module-remap-source source_name=mic master=speakers.monitor channels=1
+          pactl set-default-sink speakers
+          pactl set-default-source mic
+          paplay --device=speakers /tmp/tone.wav &
+          sleep 2
+          pactl info | grep -E "Server Name|Default Source"
+          pactl list sources | grep -E "Name:|Monitor of|device.class"
+          timeout 14 parecord --device=mic --raw --format=s16le --rate=48000 --channels=1 --latency-msec=20 /tmp/$1-reference.raw &
+          sleep 1
+          LOOM_MICROPHONE_SMOKE=/tmp/$1.raw swift test --skip-build --filter 'MicrophoneTests/testTheMicrophoneOnTheDevice' > /tmp/$1.log 2>&1; code=$?
+          grep -E "error:|Executed|MicrophoneOnTheDevice" /tmp/$1.log
+          sleep 3
+          python3 /tmp/look.py /tmp/$1-reference.raw 2 || echo "the reference has gaps"
+          python3 /tmp/look.py /tmp/$1.raw 0 || code=1
+          exit $code
+          S
+          status=0
+          export XDG_RUNTIME_DIR=/tmp/run-pulse; mkdir -m 700 $XDG_RUNTIME_DIR
+          echo "== PulseAudio"
+          pulseaudio --daemonize=yes --exit-idle-time=-1 -n -L module-native-protocol-unix; sleep 1
+          bash /tmp/record.sh pulseaudio || status=1
+          pulseaudio --kill || true
+          export XDG_RUNTIME_DIR=/tmp/run-pipewire; mkdir -m 700 $XDG_RUNTIME_DIR
+          echo "== PipeWire"
+          dbus-run-session -- bash -c 'pipewire & sleep 1; wireplumber & sleep 1; pipewire-pulse & sleep 2; bash /tmp/record.sh pipewire; code=$?; kill %1 %2 %3; exit $code' || status=1
+          exit $status
+      - name: Broken on purpose
+        if: always()
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          export LD_LIBRARY_PATH=$PWD/../gpui/target/release
+          sed -i 's/microphone: HostMicrophone.bus/microphone: nil/; s/= LinuxFonts()/= Platform.headless().fonts/' Sources/LinuxPortal/LinuxPlatform.swift
+          git diff --stat
+          if swift test --filter 'MicrophoneTests|testTextIsMeasuredWithTheInstalledFonts' > broken.log 2>&1; then echo "the tests missed it"; exit 1; fi
+          grep -E "error:|Executed" broken.log | tail
+          grep -qE "Executed [1-9]" broken.log
