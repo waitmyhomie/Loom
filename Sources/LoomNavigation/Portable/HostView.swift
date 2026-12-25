@@ -87,6 +87,8 @@ open class LoomHostView: NSObject, LoomFocusHost {
     private let motion = LoomHostMotion.timeline.makeLayer()
     private var slide = 0
     private var fade = 0
+    private var slideEnd = (at: 0.0, isAwaited: false)
+    private var fadeEnd = (at: 0.0, isAwaited: false)
     public private(set) var isSliding = false
     public private(set) var isFading = false
 
@@ -433,6 +435,7 @@ open class LoomHostView: NSObject, LoomFocusHost {
             $0.set(motion, .positionY, to: Double(offset.y))
         }
         isSliding = true
+        slideEnd = (now + timing.delay + timing.duration, completion != nil)
         let along: LoomAnimationProperty = offset.x != 0 ? .positionX : .positionY
         LoomHostMotion.timeline.commit(at: now) {
             $0.set(motion, along == .positionX ? .positionY : .positionX, to: 0, timing: timing)
@@ -471,6 +474,7 @@ open class LoomHostView: NSObject, LoomFocusHost {
         let turn = fade, now = LoomHostMotion.now()
         LoomHostMotion.timeline.commit(at: now) { $0.set(motion, .opacity, to: start) }
         isFading = true
+        fadeEnd = (now + timing.delay + timing.duration, completion != nil)
         LoomHostMotion.timeline.commit(at: now) {
             $0.set(motion, .opacity, to: target, timing: timing) { [weak self] finished in
                 if let self, self.fade == turn { self.isFading = false }
@@ -485,6 +489,13 @@ open class LoomHostView: NSObject, LoomFocusHost {
         fade += 1
         isFading = false
         LoomHostMotion.timeline.commit(at: LoomHostMotion.now()) { $0.set(motion, .opacity, to: Double(alphaValue)) }
+    }
+
+    package var transitionEnd: Double? { [isSliding ? slideEnd.at : nil, isFading ? fadeEnd.at : nil].compactMap { $0 }.max() }
+
+    package func dropUnattendedMotion() {
+        if !slideEnd.isAwaited { stopSliding() }
+        if !fadeEnd.isAwaited { stopFading() }
     }
 
     private static func sanitized(_ frame: CGRect) -> CGRect {

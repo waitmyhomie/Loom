@@ -5325,6 +5325,13 @@ public final class LoomRuntime {
 
     public func clearDirty(_ e: Element) { e.dirty = [] }
 
+    public func protectFromCapture(_ e: Element, _ isProtected: Bool) {
+        guard e.storedStyle.preventsCapture != isProtected else { return }
+        e.storedStyle.preventsCapture = isProtected
+        mark(e, .paint)
+        delegate?.loomRuntimeNeedsFlush(self)
+    }
+
     private func registerScrollTarget(_ element: Element) {
         var parent = element.parent
         while let ancestor = parent {

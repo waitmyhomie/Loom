@@ -47,6 +47,25 @@ final class LayerAnimationsTests: XCTestCase {
         XCTAssertNil(LoomAnimatedValue("text"))
     }
 
+    func testOnlyMotionThatEndsHasAnEnd() throws {
+        var list = Animations()
+        XCTAssertNil(list.transitionEnd)
+        report(list.add(try animation(linear, "opacity", 0, 1), forKey: "fade", at: 0))
+        var fast = try animation(LoomCurve(kind: .timing("linear"), duration: 6, delay: 1), "position.x", 0, 1, name: "x")
+        fast.speed = 2
+        report(list.add(fast, forKey: "x", at: 0))
+        XCTAssertEqual(list.transitionEnd, 4)
+        report(list.add(try animation(linear, "cornerRadius", 0, 1, removes: false), forKey: "kept", at: 0))
+        var endless = try animation(LoomCurve(kind: .timing("linear"), duration: 9, delay: 0), "position.y", 0, 1)
+        endless.repeats = true
+        report(list.add(endless, forKey: "y", at: 0))
+        var still = endless
+        (still.repeats, still.speed) = (false, 0)
+        report(list.add(still, forKey: "still", at: 0))
+        XCTAssertEqual(list.transitionEnd, 4)
+        XCTAssertEqual(list.unattendedKeys, ["fade", "still"])
+    }
+
     func testPartsOfAPropertyChangeOnlyThemselves() throws {
         let still = LoomCurve(kind: .timing("linear"), duration: 9, delay: 0)
         func shown(_ model: LoomAnimatedValue, _ steps: [(String, Any, Bool)]) throws -> LoomAnimatedValue? {

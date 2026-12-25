@@ -53,6 +53,17 @@ final class ShieldTests: XCTestCase {
         }
     }
 
+    func testTheHostProtectsAView() throws {
+        let screen = try open("ZStack { Rect().fill(.red).frame(width: 40, height: 40).id(\"pins\") }")
+        let element = try XCTUnwrap(screen.runtime.root.children.first)
+        XCTAssertFalse(screen.showsGuarded)
+        for (time, held) in [(1.0, true), (2, false)] {
+            screen.runtime.protectFromCapture(element, held)
+            screen.frame(size, scale: 1, time: time)
+            XCTAssertEqual(screen.showsGuarded, held)
+        }
+    }
+
     func testHiddenAndTransparentViewsNeedNoShield() throws {
         XCTAssertFalse(try open("ZStack { Rect().fill(.red).frame(width: 40, height: 40).preventsCapture().hidden() }").showsGuarded)
         XCTAssertFalse(try open("ZStack { Rect().fill(.red).frame(width: 40, height: 40).preventsCapture().opacity(0) }").showsGuarded)

@@ -23,7 +23,7 @@ public final class LoomViewLayer: SimpleLayer {
         syncHost()
     }
 
-    fileprivate private(set) var press: LoomLayerKeyframes?
+    private(set) var press: LoomLayerKeyframes?
 
     fileprivate func play(_ change: LoomPressScale, backingScale: CGFloat) {
         press?.cut()
@@ -60,10 +60,10 @@ public final class LoomViewLayer: SimpleLayer {
 
     public override func animateAlpha(from: CGFloat, to: CGFloat, duration: Double, timingFunction: LoomStageCurve = .easeOut, removeOnCompletion: Bool = true, completion: ((Bool) -> Void)? = nil) {
         runs?.remove("opacity")
-        view.showFade(from: Double(from), to: Double(to), LoomAnimationTiming(kind: timingFunction.kind, duration: duration, delay: 0)) { [weak self] finished in
-            if finished, !removeOnCompletion { self?.opacity = Float(to) }
+        view.showFade(from: Double(from), to: Double(to), LoomAnimationTiming(kind: timingFunction.kind, duration: duration, delay: 0), completion: removeOnCompletion ? completion : { [weak self] finished in
+            if finished { self?.opacity = Float(to) }
             completion?(finished)
-        }
+        })
     }
 
     public override func animatePosition(from: CGPoint, to: CGPoint, duration: Double, timingFunction: LoomStageCurve = .easeOut, completion: ((Bool) -> Void)? = nil) {
