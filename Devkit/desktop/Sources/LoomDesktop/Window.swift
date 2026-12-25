@@ -139,7 +139,7 @@ func scroll(_ x: Float, _ y: Float, _ dx: Float, _ dy: Float, _ precise: Bool) {
     let p = CGPoint(x: Double(x), y: Double(y))
     Desktop.leavePopovers(at: p)
     if Desktop.stage?.scrollsPane(at: p, dx: Double(dx), dy: Double(dy), modifiers: loom_host_scroll_modifiers()) == true { return }
-    if precise, Desktop.stage?.takesScroll(p, dx: Double(dx), dy: Double(dy)) == true { return }
+    if precise ? Desktop.stage?.takesScroll(p, dx: Double(dx), dy: Double(dy)) == true : Desktop.stage?.offersWheel(p, dx: Double(dx), dy: Double(dy)) == true { return }
     Desktop.wheel(p, dx: Double(dx), dy: Double(dy), precise: precise, modifiers: loom_host_scroll_modifiers())
 }
 
@@ -147,11 +147,13 @@ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
     defer { RunLoopAlarm.follow() }
     if kind == 0, Int(code) < Screen.keys.count {
         let name = Screen.keys[Int(code)]
+        defer { Desktop.stage?.forgetOfferedKey() }
         if PointerLock.takesKey(name, modifiers: modifiers) { return }
         if name == "menu" {
             if modifiers & 32 == 0 { Desktop.screen?.openFocusedMenu() }
             return
         }
+        if Desktop.stage?.offersKey(name, modifiers: modifiers) == true { return }
         let isTyping = Desktop.stage?.takesTyping == true
         if !isTyping || !["a", "c", "x", "z"].contains(name), Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
         if modifiers & 14 != 0 || isTyping || (name == "escape" && Desktop.screen?.editing == true), Desktop.stage?.takesKey(name, modifiers: modifiers) == true { return }
@@ -167,6 +169,16 @@ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
     }
 }
 
+func letterOffered(_ kind: UInt32, _ text: String) -> Bool {
+    guard kind == 0 || kind == Screen.repeatedText, text.count == 1, let letter = text.first, letter.isLetter || letter.isNumber else { return false }
+    defer { Desktop.stage?.forgetOfferedKey() }
+    return Desktop.stage?.offersKey(text.lowercased(), modifiers: (letter.isUppercase ? 1 : 0) | (kind == 0 ? 0 : 32)) == true
+}
+
+func keyUp(_ name: String) {
+    if Desktop.stage?.offersKeyUp(name.count == 1 ? name.lowercased() : name) != true { Desktop.screen?.keyUp(name) }
+}
+
 func span(_ start: UInt32, _ end: UInt32) -> Range<Int>? { start == .max || end < start ? nil : Int(start)..<Int(end) }
 
 private func cancelHostScroll() {
@@ -180,6 +192,7 @@ func listen() {
     loom_host_text_input({ kind, session, start, end, text, from, to in
         defer { RunLoopAlarm.follow() }
         let range = span(start, end), text = String(cString: text), selected = span(from, to)
+        if letterOffered(kind, text) { return }
         if Desktop.stage?.takesText(kind, session: session, range: range, text: text, selected: selected) == true { return }
         Desktop.screen?.edit(kind, session: session, range: range, text: text, selected: selected)
     }, { session, start, end in
@@ -202,7 +215,7 @@ func listen() {
         defer { RunLoopAlarm.follow() }
         Desktop.screen?.perform(id, part: part, action: action, value: value, text: String(cString: text))
     }
-    loom_host_on_key_up { Desktop.screen?.keyUp(String(cString: $0)) }
+    loom_host_on_key_up { keyUp(String(cString: $0)) }
     loom_host_on_glide { Desktop.screen?.glide(CGPoint(x: Double($0), y: Double($1)), dx: Double($2), dy: Double($3)) ?? false }
     loom_host_on_lift { Desktop.stage?.endScroll(.ended) == true || Desktop.liftScroll() || Desktop.screen?.lift() == true }
     loom_host_on_scroll_start(cancelHostScroll)
@@ -210,7 +223,8 @@ func listen() {
     loom_host_on_pinch { kind, x, y, magnification in
         guard let phase = Screen.Pinch(rawValue: kind) else { return }
         if let look = PointerLock.active { return look.pinch(by: Double(magnification), phase) }
-        Desktop.screen?.pinch(CGPoint(x: Double(x), y: Double(y)), by: Double(magnification), phase)
+        let p = CGPoint(x: Double(x), y: Double(y))
+        if Desktop.stage?.offersPinch(p, by: Double(magnification), phase) != true { Desktop.screen?.pinch(p, by: Double(magnification), phase) }
     }
 }
 

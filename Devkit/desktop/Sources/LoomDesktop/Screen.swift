@@ -1336,10 +1336,13 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         return true
     }
 
-    func scrollAction(at p: CGPoint, dx: Double, dy: Double, precise: Bool) {
-        guard runtime.scrollHandlers else { return }
-        _ = scrollView(hit(p) { $0.style.onScroll != nil && !$0.style.disabled }?.element, at: p, dx: dx, dy: dy, precise: precise)
+    @discardableResult
+    func scrollAction(at p: CGPoint, dx: Double, dy: Double, precise: Bool) -> Element? {
+        guard runtime.scrollHandlers else { return nil }
+        return scrollView(scrollHandler(at: p), at: p, dx: dx, dy: dy, precise: precise)
     }
+
+    func scrollHandler(at p: CGPoint) -> Element? { hit(p) { $0.style.onScroll != nil && !$0.style.disabled }?.element }
 
     func lift() -> Bool {
         endScrollGesture(.ended)
@@ -2965,7 +2968,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         return nil
     }
 
-    private func magnified(at p: CGPoint) -> Element? {
+    func magnified(at p: CGPoint) -> Element? {
         guard let e = hit(p, { $0.style.onMagnify != nil && !$0.style.disabled })?.element, !yields(e, at: p) else { return nil }
         return e
     }
