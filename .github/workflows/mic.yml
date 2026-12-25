@@ -54,7 +54,20 @@ jobs:
           cp "$runtime"/*.dll out/
           for f in msvcp140 vcruntime140 vcruntime140_1; do cp /c/Windows/System32/$f.dll out/; done
           (cd out && sha256sum MicrophoneCheck.exe loom_gpui.dll | sed 's/^/FACT /'; du -sh . | sed 's/^/FACT /')
+          (./out/MicrophoneCheck.exe record; echo "exit $?") 2>&1 | sed 's/^/FACT full path /'
+          have() { ls out | grep -qix "$1" || [ -f "/c/Windows/System32/$1" ]; }
+          tool=$(ls /c/Program\ Files/Microsoft\ Visual\ Studio/2022/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe | tail -1)
+          for round in 1 2 3; do
+            for f in out/*.exe out/*.dll; do
+              MSYS_NO_PATHCONV=1 "$tool" /dependents "$f" | tr -d '\r' | grep -aoiE "^ +[A-Za-z0-9_.+-]+\.dll" | tr -d ' ' | while read -r d; do
+                case "$d" in api-ms-*|ext-ms-*) continue;; esac
+                have "$d" && continue
+                p=$(which "$d" 2>/dev/null); echo "FACT $round $(basename $f) needs $d at ${p:-nowhere}"; [ -n "$p" ] && cp "$p" out/
+              done
+            done
+          done
           (cd out && PATH=/c/Windows/System32:/usr/bin ./MicrophoneCheck.exe record; echo "exit $?") 2>&1 | sed 's/^/FACT run /'
+          powershell -NoProfile -Command "\$env:PATH='C:\Windows\System32'; & './out/MicrophoneCheck.exe' record; 'exit ' + \$LASTEXITCODE" 2>&1 | sed 's/^/FACT ps /'
           exit 0
       - uses: actions/upload-artifact@v4
         with: { name: microphone, path: packages/Loom/Devkit/desktop/out }
