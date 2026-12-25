@@ -1,0 +1,21 @@
+name: Keep modal shots
+on: push
+permissions:
+  contents: write
+  actions: read
+jobs:
+  keep:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: shots-Linux
+          path: shots
+          run-id: 51764976174
+          github-token: ${{ github.token }}
+      - run: |
+          ls -l shots
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add shots; git commit -m "Shots of a modal on Linux"; git push
