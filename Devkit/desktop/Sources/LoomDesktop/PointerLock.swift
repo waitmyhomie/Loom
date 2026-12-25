@@ -129,22 +129,15 @@ final class PointerLock {
         let root = look.root
         look.release()
         guard name == "escape" else { return false }
-        if Desktop.stage?.offersKey(name, modifiers: modifiers) != true { _ = root?.takes(name, modifiers: modifiers) }
+        _ = root?.takes(name, modifiers: modifiers)
         return true
     }
 
-    static func holds(_ screen: Screen) -> Bool { current?.screen === screen }
-
-    static func shownHint(on screen: Screen, at time: Double) -> (text: String, elapsed: Double)? {
+    static func paintHint(on screen: Screen, _ canvas: Canvas, at time: Double) -> Double? {
         let look = current.flatMap { $0.screen === screen ? $0 : nil }
         guard let start = look?.startedAt ?? screen.captureHintStart, let hint = screen.inputCaptureHint ?? (look == nil ? nil : hint), !hint.isEmpty else { return nil }
-        let elapsed = time - start
-        return elapsed <= LoomCaptureHintPlan.fadeIn || LoomCaptureHintPlan.opacity(after: elapsed) > 0 ? (hint, elapsed) : nil
-    }
-
-    static func paintHint(on screen: Screen, _ canvas: Canvas, at time: Double) -> Double? {
-        guard let (hint, elapsed) = shownHint(on: screen, at: time) else { return nil }
-        let opacity = LoomCaptureHintPlan.opacity(after: elapsed), end = LoomCaptureHintPlan.visibleDuration
+        let elapsed = time - start, opacity = LoomCaptureHintPlan.opacity(after: elapsed), end = LoomCaptureHintPlan.visibleDuration
+        guard elapsed <= LoomCaptureHintPlan.fadeIn || opacity > 0 else { return nil }
         screen.painter.paint(hint: hint, opacity: opacity, in: screen.size, on: canvas)
         return opacity < 1 || elapsed >= end ? 1.0 / 60 : end - elapsed
     }

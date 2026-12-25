@@ -22,8 +22,6 @@ extension LoomView: LoomFocusObserver {
             documentTextInput?.unmark()
             hostedTextSelection?.clear()
             clearTextSelection()
-            if pointerLocked { releasePointerLock() }
-            hideInputCaptureHint()
         }
         onKeyboardFocus?(focused)
     }

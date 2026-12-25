@@ -24,12 +24,6 @@ public protocol LoomViewSurface: AnyObject {
     func focusInput(_ element: Element) -> Bool
     func showInputCaptureHint()
     func releasePointerLock()
-    var holdsPointer: Bool { get }
-    var showsInputCaptureHint: Bool { get }
-    func hideInputCaptureHint()
-    func takesGameKey(_ name: String, down: Bool, isRepeat: Bool) -> Bool
-    func capturesGesture(_ kind: LoomEventKind, at point: CGPoint) -> Bool
-    func deliverGesture(_ event: LoomInputEvent, at point: CGPoint)
     func passEvent()
     func conceal(_ element: Element, _ hidden: Bool)
     func press(_ element: Element, _ pressed: Bool)
@@ -160,12 +154,6 @@ public extension LoomViewSurface {
     func focusInput(_ element: Element) -> Bool { false }
     func showInputCaptureHint() {}
     func releasePointerLock() {}
-    var holdsPointer: Bool { false }
-    var showsInputCaptureHint: Bool { false }
-    func hideInputCaptureHint() {}
-    func takesGameKey(_ name: String, down: Bool, isRepeat: Bool) -> Bool { false }
-    func capturesGesture(_ kind: LoomEventKind, at point: CGPoint) -> Bool { false }
-    func deliverGesture(_ event: LoomInputEvent, at point: CGPoint) {}
     func passEvent() {}
     func conceal(_ element: Element, _ hidden: Bool) {}
     func press(_ element: Element, _ pressed: Bool) {}

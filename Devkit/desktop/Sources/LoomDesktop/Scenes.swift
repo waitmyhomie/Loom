@@ -242,11 +242,8 @@ final class Scenes {
         images > 0 && gameKeys.press(name, name: name, isRepeat: isRepeat) { screen.offers("key", $0) }
     }
 
-    @discardableResult
-    func releaseKey(_ name: String) -> Bool {
-        guard let released = gameKeys.release(name) else { return false }
-        for event in released.events { _ = screen.runtime.handle(event.name, event.arguments) }
-        return true
+    func releaseKey(_ name: String) {
+        for event in gameKeys.release(name)?.events ?? [] { _ = screen.runtime.handle(event.name, event.arguments) }
     }
 
     func cancelPress() { (press, isHeld) = (nil, false) }

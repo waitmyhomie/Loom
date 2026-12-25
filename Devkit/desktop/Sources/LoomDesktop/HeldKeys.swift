@@ -19,10 +19,10 @@ extension Screen {
         return physicsSimulation?.hearsKeys == true || scenes?.hearsKeys == true ? false : nil
     }
 
-    @discardableResult
-    func releaseKey(_ name: String) -> Bool {
-        let taken = [physicsSimulation?.releaseKey(name), scenes?.releaseKey(name)].contains(true)
-        return nestedScreens.reduce(taken) { $1.releaseKey(name) || $0 }
+    func releaseKey(_ name: String) {
+        physicsSimulation?.releaseKey(name)
+        scenes?.releaseKey(name)
+        for child in nestedScreens { child.releaseKey(name) }
     }
 
     func releaseKeys() {
@@ -35,7 +35,7 @@ extension Screen {
 extension Screen {
     var playsGame: Bool { false }
     func playKey(_ name: String, modifiers: UInt32) -> Bool? { nil }
-    @discardableResult func releaseKey(_ name: String) -> Bool { false }
+    func releaseKey(_ name: String) {}
     func releaseKeys() {}
 }
 #endif
