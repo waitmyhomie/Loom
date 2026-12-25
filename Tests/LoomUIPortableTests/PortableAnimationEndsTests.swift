@@ -3,7 +3,7 @@ import Foundation
 import LoomCompiler
 import LoomCore
 @testable import LoomNavigation
-@testable import LoomUI
+@_spi(LoomDesktop) @testable import LoomUI
 import XCTest
 
 final class PortableAnimationEndsTests: XCTestCase {
@@ -125,6 +125,26 @@ final class PortableAnimationEndsTests: XCTestCase {
         XCTAssertEqual(inner.shownOpacity, 0.5, accuracy: 0.01)
         pass(0.6)
         XCTAssertEqual(ended.sorted(), ["card true", "inner true", "keyframes", "page true"])
+    }
+
+    func testAPressAndADelayedSlideCount() throws {
+        let button = LoomView(document: try LoomCompiler.compile("Rect()"), context: LoomUIContext(theme: .light, localize: { $0 }), frame: card.bounds, trust: .app)
+        card.addSubview(button)
+        button.press(try XCTUnwrap(LoomPressScale(0.9, pressed: true, isDown: false)))
+        XCTAssertEqual(lasts(button), LoomPressFeedback.springDuration, accuracy: 0.001)
+        page.slide(from: CGPoint(x: 9, y: 9), LoomCurve(kind: .timing("linear"), duration: 2, delay: 3), completion: nil)
+        XCTAssertEqual(lasts(page), 5, accuracy: 0.001)
+    }
+
+    func testOnlyKeyframesThatGoBackAreDropped() throws {
+        let layer = try layer(of: card), frames = LoomKeyframes(values: ["scale": [0.5, 1]], duration: 1)
+        for holds in [false, true] {
+            var kept = options
+            kept.holdsLastFrame = holds
+            layer.applyKeyframes(frames, kept, completion: nil)
+            card.dropAppearAnimations()
+            XCTAssertEqual(layer.keyframes != nil, holds)
+        }
     }
 
     func testMotionThatStaysAtItsEndIsKept() throws {
