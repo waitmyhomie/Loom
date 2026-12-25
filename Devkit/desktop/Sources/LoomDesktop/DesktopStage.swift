@@ -95,6 +95,50 @@ extension Screen: LoomViewSurface {
     func focusInput(_ element: Element) -> Bool { !element.style.disabled && focus(element, selectAll: false) }
 
     func releasePointerLock() { PointerLock.end(on: self) }
+    var holdsPointer: Bool { PointerLock.holds(self) }
+    var showsInputCaptureHint: Bool { PointerLock.shownHint(on: self, at: clock.now) != nil }
+
+    func hideInputCaptureHint() {
+        guard captureHintStart != nil else { return }
+        captureHintStart = nil
+        loom_host_redraw()
+    }
+
+    func takesGameKey(_ name: String, down: Bool, isRepeat: Bool) -> Bool {
+        loom_host_redraw()
+        return down ? operate(name) || playKey(name, modifiers: isRepeat ? 32 : 0) != nil : releaseKey(name)
+    }
+
+    private func swipeHandler(at p: CGPoint) -> Element? { hit(p) { $0.style.onSwipe != nil && !$0.style.disabled }?.element }
+
+    func capturesGesture(_ kind: LoomEventKind, at p: CGPoint) -> Bool {
+        LoomPointerLockPolicy.gestureCaptureAction(
+            kind: kind, containsPoint: true, hasScrollHandlers: runtime.scrollHandlers, hasScrollHandlerAtPoint: scrollHandler(at: p) != nil,
+            hasSwipeAtPoint: swipeHandler(at: p) != nil, hasPinchHandlers: runtime.pinchHandlers, hasMagnifyAtPoint: magnified(at: p) != nil, hasRotateAtPoint: false
+        ) != .none
+    }
+
+    func deliverGesture(_ event: LoomInputEvent, at p: CGPoint) {
+        guard event.eventKind == .scroll else {
+            if event.eventKind == .magnify { _ = magnify(event, at: p) }
+            return
+        }
+        guard event.eventPhase.isDisjoint(with: [.ended, .cancelled]) else {
+            painter.swipes.lift(cancelled: event.eventPhase.contains(.cancelled))
+            return endScrollRoute(event.eventPhase)
+        }
+        let precise = event.hasPreciseScrollingDeltas, unit = precise ? 1 : Self.wheelLineHeight
+        let dx = Double(event.scrollingDeltaX) * unit, dy = Double(event.scrollingDeltaY) * unit
+        endGlide()
+        if let e = scrollAction(at: p, dx: dx, dy: dy, precise: precise) {
+            glideOwner = GlideOwner(e, .action)
+            for child in sequence(first: self, next: \.parent) { child.parent?.glideOwner = GlideOwner(screen: child) }
+        } else if precise, painter.swipes.tracks {
+            painter.swipes.move(by: CGFloat(dx))
+        } else if precise, abs(dx) > abs(dy), let e = swipeHandler(at: p) {
+            painter.swipes.beginView(e, by: CGFloat(dx))
+        }
+    }
 
     func showInputCaptureHint() {
         captureHintStart = clock.now
@@ -457,7 +501,7 @@ final class DesktopStage: LoomWindowSystem {
         var magnification: CGFloat = 0
         let rotation: Float = 0
         var keyCode: UInt16 = 0
-        let isARepeat = false
+        var isARepeat = false
         var characters: String?
         var charactersIgnoringModifiers: String? { characters }
         var onReach: ((LoomHostView) -> Void)?
@@ -997,12 +1041,44 @@ final class DesktopStage: LoomWindowSystem {
 
     func takesKey(_ name: String, modifiers: UInt32) -> Bool {
         if name == "tab", modifiers & 14 == 0, !isTyping, entersPane(back: modifiers & 1 != 0) { return true }
-        guard let code = LoomKeyNames.code(of: name) else { return false }
-        let event = Input(.keyDown, in: window, at: window.mouseLocationOutsideOfEventStream)
+        guard let event = offeredKey ?? key(.keyDown, name, modifiers: modifiers) else { return false }
+        return window.send(event)
+    }
+
+    private func key(_ kind: LoomEventKind, _ name: String, modifiers: UInt32) -> Input? {
+        guard let code = LoomKeyNames.code(of: name) else { return nil }
+        let event = Input(kind, in: window, at: window.mouseLocationOutsideOfEventStream)
         event.keyCode = code
         if name.count == 1 { event.characters = modifiers & 1 != 0 ? name.uppercased() : name }
         event.eventModifiers = Screen.flags(name == "tab" ? modifiers & ~16 : modifiers)
-        return window.send(event)
+        return event
+    }
+
+    private var offersInput: Bool { window.focusTarget is LoomView && !isTyping && Desktop.screen === screen && Desktop.card == nil && !screen.showsMenu }
+
+    func offersKey(_ name: String, modifiers: UInt32) -> Bool {
+        guard modifiers & 30 == 0, offersInput, let event = key(.keyDown, name, modifiers: modifiers) else { return false }
+        event.isARepeat = modifiers & 32 != 0
+        offeredKey = event
+        return LoomPortableInput.shared.offer(event)
+    }
+
+    func forgetOfferedKey() { offeredKey = nil }
+
+    func offersKeyUp(_ name: String) -> Bool {
+        guard window.focusTarget is LoomView, let event = key(.keyUp, name, modifiers: 0) else { return false }
+        return LoomPortableInput.shared.offer(event)
+    }
+
+    func offersWheel(_ p: CGPoint, dx: Double, dy: Double) -> Bool {
+        guard offersInput else { return false }
+        let event = wheel([], p, dx: dx / Screen.wheelLineHeight, dy: dy / Screen.wheelLineHeight)
+        event.hasPreciseScrollingDeltas = false
+        return LoomPortableInput.shared.offer(event)
+    }
+
+    func offersPinch(_ p: CGPoint, by magnification: Double, _ phase: Screen.Pinch) -> Bool {
+        offersInput && LoomPortableInput.shared.offer(Self.pinch(in: window, at: p, by: magnification, phase) { _ in })
     }
 
     private func pane(at p: CGPoint) -> PaintedPane? {
@@ -1043,6 +1119,8 @@ final class DesktopStage: LoomWindowSystem {
             "textX": .double(Double(caret.minX)), "textY": .double(Double(caret.minY)), "textHeight": .double(Double(caret.height)),
         ]
     }
+
+    private var offeredKey: Input?
 
     private var typing: (pane: PaintedPane, text: PaneText)? {
         guard screen.painter.menu == nil, screen.painter.hostMenu == nil, let pane = window.focusTarget as? PaintedPane, pane.window === window, let text = pane.text else { return nil }
@@ -1191,6 +1269,11 @@ final class DesktopStage {
     func holder(of _: String) -> Screen? { nil }
     func arrange(in _: CGSize, scale _: Double, time _: Double) {}
     func takesKey(_: String, modifiers _: UInt32) -> Bool { false }
+    func offersKey(_: String, modifiers _: UInt32) -> Bool { false }
+    func forgetOfferedKey() {}
+    func offersKeyUp(_: String) -> Bool { false }
+    func offersWheel(_: CGPoint, dx _: Double, dy _: Double) -> Bool { false }
+    func offersPinch(_: CGPoint, by _: Double, _: Screen.Pinch) -> Bool { false }
     func takesMouse(_: UInt32, _: CGPoint, button _: UInt32, clicks _: UInt32 = 1, modifiers _: UInt32 = 0) -> Bool { false }
     func handling(_: UInt32, _: CGPoint, button _: UInt32, clicks _: UInt32, modifiers _: UInt32, _ body: () -> Void) { body() }
     func publishText(on _: Screen) -> Bool { false }

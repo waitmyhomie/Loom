@@ -33,6 +33,7 @@ public final class LoomPortableInput: LoomInputHost {
     public private(set) weak var currentEvent: LoomInputEvent?
     public private(set) var eventTime = LoomHostClock.now
     weak var pressedText: LoomView?
+    private weak var offered: LoomInputEvent?
     public var isActive = true { didSet { if oldValue, !isActive { NotificationCenter.default.post(name: Self.didDeactivate, object: nil) } } }
     public var reducesMotion = false { didSet { if reducesMotion != oldValue { accessibilityChanged() } } }
     public var reducesTransparency = false { didSet { if reducesTransparency != oldValue { accessibilityChanged() } } }
@@ -57,6 +58,11 @@ public final class LoomPortableInput: LoomInputHost {
         return monitor
     }
 
+    public func offer(_ event: LoomInputEvent) -> Bool {
+        offered = event
+        return handling(event) { isConsumed(event) }
+    }
+
     func deliver(_ event: LoomInputEvent, to send: (LoomInputEvent) -> Bool) -> Bool {
         handling(event) { route(event, to: send) }
     }
@@ -68,14 +74,16 @@ public final class LoomPortableInput: LoomInputHost {
         return body()
     }
 
-    private func route(_ event: LoomInputEvent, to send: (LoomInputEvent) -> Bool) -> Bool {
+    private func route(_ event: LoomInputEvent, to send: (LoomInputEvent) -> Bool) -> Bool { offered !== event && isConsumed(event) || send(event) }
+
+    private func isConsumed(_ event: LoomInputEvent) -> Bool {
         (modifiers, eventTime) = (event.eventModifiers, event.timestamp)
         if event.eventKind != .keyDown, event.eventKind != .keyUp, let window = event.eventWindow { pointer = window.convertPoint(toScreen: event.locationInWindow) }
         monitors.removeAll { $0.monitor?.isActive != true }
         for case let monitor? in monitors.map(\.monitor).reversed() where monitor.isActive && monitor.kinds.contains(event.eventKind) {
             if monitor.consumes(event) { return true }
         }
-        return send(event)
+        return false
     }
 }
 
