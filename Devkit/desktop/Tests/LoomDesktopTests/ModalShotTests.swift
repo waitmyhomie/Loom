@@ -9,6 +9,7 @@ import XCTest
 
 final class ModalShotTests: XCTestCase {
     private let size = CGSize(width: 240, height: 160)
+    private static var count = 0
     private var wasDrawing = false, wasReduced = LoomModalView.reduceMotion
     private var time = LoomHostClock.now + 100
     private lazy var window = LoomPresentedWindow(size: size)
@@ -37,6 +38,10 @@ final class ModalShotTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         XCTAssertTrue(loom_host_capture(file.path, Float(size.width), Float(size.height), 2, { frame($0, $1, $2, $3) },
                                         { _, _, _, _, _, _ in }, { _, _, _, _, _ in }, { _, _, _ in }, { _ in false }))
+        if let shots = ProcessInfo.processInfo.environment["LOOM_SHOTS"] {
+            Self.count += 1
+            try? FileManager.default.copyItem(atPath: file.path, toPath: shots + "/\(Self.count).png")
+        }
         return try XCTUnwrap(TestPNG.decode(Data(contentsOf: file)))
     }
 

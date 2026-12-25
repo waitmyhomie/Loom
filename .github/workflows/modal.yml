@@ -1,0 +1,94 @@
+name: Modal check
+on: push
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      LOOM_HOST_AVX2: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/telegram-macos
+          ref: loom
+          sparse-checkout: |
+            packages/PlatformServices
+            packages/BoundedInflate
+            packages/PlatformIsolation
+      - uses: actions/checkout@v4
+        with:
+          path: packages/Loom
+      - name: Libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config fonts-dejavu-core mesa-vulkan-drivers xvfb
+          curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc | gpg --batch --import -
+      - uses: swift-actions/setup-swift@v3
+        if: runner.os == 'Linux'
+        with:
+          swift-version: '6.2.3'
+      - uses: compnerd/gha-setup-swift@main
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.2.3-release
+          swift-build: 6.2.3-RELEASE
+      - name: Host library
+        working-directory: packages/Loom/Devkit/gpui
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo rustc --release --locked --lib --crate-type cdylib --features capture
+            ls target/release | grep loom_gpui
+            cp target/release/loom_gpui.dll.lib target/release/loom_gpui.lib
+            cygpath -w "$PWD/target/release" >> "$GITHUB_PATH"
+          else
+            cargo rustc --release --locked --lib --crate-type cdylib --features capture -- -C link-arg=-Wl,-soname,libloom_gpui.so
+            echo "LD_LIBRARY_PATH=$PWD/target/release" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          set +e +o pipefail
+          [ "$RUNNER_OS" = Windows ] && export LOOM_HOST_LIBRARY="$(cygpath -m "$PWD/../gpui/target/release")"
+          echo "LOOM_HOST_LIBRARY=${LOOM_HOST_LIBRARY:-$PWD/../gpui/target/release}" >> "$GITHUB_ENV"
+          for n in 1 2 3 4; do
+            swift build --build-tests > build.log 2>&1; r=$?
+            sed 's/\x1b\[[0-9;]*m//g' build.log | grep -aE "error:|Build complete" | sort -u | cut -c1-400 | sed "s/^/FACT $n /" | head -40
+            [ $r = 0 ] && break
+          done
+          exit $r
+      - name: Test
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          set +e +o pipefail
+          X=; [ "$RUNNER_OS" = Linux ] && X="xvfb-run -a"
+          run() {
+            timeout 1200 $X swift test --skip-build --filter "LoomDesktopTests\.$1" > one.log 2>&1; r=$?
+            echo "FACT $1 exit=$r passed=$(grep -aEc "^Test Case .* passed" one.log)"
+            grep -aoE "error: (-\[)?[A-Za-z.]+[. ]test[A-Za-z0-9]+" one.log | sort | uniq -c | sed 's/^/FACT bad /'
+            [ $r = 0 ] || { [ "$2" ] && grep -aE "error:|Fatal|crashed" one.log | cut -c1-420 | head -20 | sed 's/^/FACT    /'; bad=1; }
+          }
+          export LOOM_SHOTS="$PWD/shots"; mkdir -p shots; run "ModalShotTests/" full; ls -l shots
+          exit 0
+      - name: Portable tests
+        working-directory: packages/Loom
+        run: |
+          set +e +o pipefail
+          for n in 1 2 3; do
+            timeout 3000 swift test --filter "PortableModalViewTests|ModalHostTests|PortableWindowsTests|PortableMenuTests|PortableDocumentModal" > two.log 2>&1; r=$?
+            sed 's/\x1b\[[0-9;]*m//g' two.log | grep -aE "error:|Executed [0-9]" | sort -u | cut -c1-400 | sed "s/^/FACT portable $n exit=$r /" | tail -30
+            [ $r = 0 ] && break
+          done
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ runner.os }}
+          path: packages/Loom/Devkit/desktop/shots
