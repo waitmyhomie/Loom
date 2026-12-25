@@ -1,0 +1,60 @@
+name: Microphone check
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    env:
+      LOOM_HOST_AVX2: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/telegram-macos
+          ref: loom
+          sparse-checkout: |
+            packages/PlatformServices
+            packages/BoundedInflate
+            packages/PlatformIsolation
+      - uses: actions/checkout@v4
+        with:
+          path: packages/Loom
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          swift-version: swift-6.2.3-release
+          swift-build: 6.2.3-RELEASE
+      - name: Host library
+        working-directory: packages/Loom/Devkit/gpui
+        run: |
+          cargo rustc --release --locked --lib --crate-type cdylib --features capture
+          cp target/release/loom_gpui.dll.lib target/release/loom_gpui.lib
+          cygpath -w "$PWD/target/release" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          set +e +o pipefail
+          git -C ../../../.. log -1 --format='FACT telegram-macos %H'
+          export LOOM_HOST_LIBRARY="$(cygpath -m "$PWD/../gpui/target/release")"
+          for n in 1 2 3; do
+            swift build --product MicrophoneCheck > build.log 2>&1; r=$?
+            sed 's/\x1b\[[0-9;]*m//g' build.log | grep -aE "error:|Build complete|Compiling|warning: unre" | grep -aE "error|complete" | sort -u | cut -c1-400 | sed "s/^/FACT $n /" | head -30
+            [ $r = 0 ] && break
+          done
+          exit $r
+      - name: Pack
+        working-directory: packages/Loom/Devkit/desktop
+        run: |
+          set +e +o pipefail
+          mkdir -p out; bin=$(cygpath -u "$(swift build --show-bin-path)")
+          cp "$bin/MicrophoneCheck.exe" ../gpui/target/release/loom_gpui.dll out/
+          runtime=$(dirname "$(which swiftCore.dll)"); echo "FACT runtime $runtime"
+          cp "$runtime"/*.dll out/
+          for f in msvcp140 vcruntime140 vcruntime140_1; do cp /c/Windows/System32/$f.dll out/; done
+          (cd out && sha256sum MicrophoneCheck.exe loom_gpui.dll | sed 's/^/FACT /'; du -sh . | sed 's/^/FACT /')
+          (cd out && PATH=/c/Windows/System32:/usr/bin ./MicrophoneCheck.exe record; echo "exit $?") 2>&1 | sed 's/^/FACT run /'
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with: { name: microphone, path: packages/Loom/Devkit/desktop/out }
