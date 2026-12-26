@@ -14,6 +14,9 @@ thread_local! {
 pub fn loom_android_keyboard(session: u32, automatic: bool, requested: bool, hit: Hit) {
     HIT.set(Some(hit));
     KEYBOARD.with_borrow_mut(|keyboard| keyboard.publish(session, automatic, requested));
+    if requested {
+        activity::wake();
+    }
 }
 
 const MULTILINE: u32 = 1;

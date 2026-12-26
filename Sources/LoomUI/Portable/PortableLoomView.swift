@@ -540,7 +540,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
     public weak var documentTextInput: LoomDocumentTextInput?
     #if os(Android)
     public var opensKeyboardOnFocus = true
-    public var keyboardRequested = false
+    public var keyboardRequested = false { didSet { if keyboardRequested { LoomHostMotion.requestFrame(in: window) } } }
     #endif
     public var firstMouse: ((LoomInputEvent?) -> Bool)?
     var interactionProxies: [String: LoomInteractionView] = [:]
