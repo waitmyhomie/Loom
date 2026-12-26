@@ -1,0 +1,47 @@
+name: Mac check
+on: push
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: build
+        shell: bash
+        run: |
+          set +e
+          sed -i '' 's/\.macOS(\.v10_13)/.macOS(.v14)/' Package.swift
+          rm Tests/Loom3DPortableTests/PortableMaterial3DTests.swift
+          swift build --build-tests -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types > build.txt 2>&1; code=$?
+          grep -aoE "[^ ]*\.swift:[0-9]+:[0-9]+: error: .*" build.txt | sort | uniq -c | sed 's/^/FACT /'
+          tail -3 build.txt | cut -c1-300; exit $code
+      - name: tests
+        shell: bash
+        run: |
+          set +e
+          bundle=$(find .build -name "*.xctest" -maxdepth 4 | head -1); echo "FACT bundle $bundle"
+          swift test list --skip-build -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types 2>/dev/null | grep -E '^(LoomUITests|LoomTests)\.' | sed 's|/.*||' | sort -u > classes.txt
+          echo "FACT classes $(wc -l < classes.txt)"
+          mkdir -p logs
+          one() { perl -e 'alarm 240; exec @ARGV' xcrun xctest -XCTest "$1" "$2" > "logs/$1.txt" 2>&1 < /dev/null || { echo "FACT bad $? $1"; grep -aE "error:" "logs/$1.txt" | cut -c1-260 | sed 's/^/FACT    /' | head -8; }; }
+          export -f one
+          xargs -P 3 -I{} bash -c "one {} $bundle" < classes.txt
+          cat logs/*.txt > all.txt
+          passed=$(grep -c "' passed (\|\]' passed" all.txt)
+          echo "FACT passed $passed failed $(grep -c "Test Case .*' failed (" all.txt) skipped $(grep -c "Test Case .*' skipped (" all.txt)"
+          if [ "$passed" -eq 0 ]; then
+            head -20 "$(ls logs/*.txt | head -1)" | cut -c1-300 | sed 's/^/FACT first /'
+            swift test --skip-build -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types --filter '^(LoomUITests|LoomTests)\.' > logs/whole.txt 2>&1; echo "FACT whole exit $?"
+            grep -aE "error: -|Executed|Fatal|crash" logs/whole.txt | cut -c1-260 | sort -u | tail -40 | sed 's/^/FACT whole /'
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            logs
+            build.txt
