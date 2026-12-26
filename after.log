@@ -1,0 +1,14 @@
+17:46:46 /
+17:46:46 /say/ready%20true
+17:46:46 /favicon.ico
+17:46:50 -- press Paste, then Enter
+17:46:53 -- press outside
+17:46:54 /say/Refused%3A%20NotAllowedError
+17:46:55 -- double press
+17:46:55 /say/Refused%3A%20NotAllowedError
+17:46:57 -- press Paste, Down, Enter
+17:46:59 /say/Pasted%3A%20UQ-sample-address
+17:47:00 -- press Paste, choose by pointer
+17:47:17 /say/Pasted%3A%20UQ-sample-address
+17:47:18 -- press the list
+17:47:20 /say/Chosen%3A%20Two
