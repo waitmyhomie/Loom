@@ -1,7 +1,7 @@
 import Foundation
 import LoomCompiler
 import LoomCore
-import LoomUI
+@_spi(LoomTools) import LoomUI
 
 public protocol LoomReadingHost: AnyObject {
     var context: LoomUIContext { get }
@@ -58,7 +58,7 @@ public class LoomReadingTools {
             LoomToolSpec(name: "loom_strings", description: "Searches localisation keys and English text, for l10n(\"Key\").", parameters: [("query", "string", "words or key fragment"), ("limit", "integer", "maximum results, default 20")], required: ["query"]),
             LoomToolSpec(name: "loom_list_screens", description: "Lists the screens the host has, with origin bundled or override.", parameters: [], required: []),
             LoomToolSpec(name: "loom_read_screen", description: "Returns a screen's current source and its state contract.", parameters: [("id", "string", "screen id, e.g. \(exampleScreen)")], required: ["id"]),
-            LoomToolSpec(name: "loom_check", description: "Compiles Loom source and reports errors with line and column; with id, also checks the screen contract and returns a diff against the screen's current source. With id and edits instead of source, checks the screen with the edits applied.", parameters: [("source", "string", "Loom source"), ("id", "string", "screen id to check the contract against"), ("edits", "array", editsDescription)], required: []),
+            LoomToolSpec(name: "loom_check", description: "Compiles Loom source and reports errors with line and column; with id, also checks the screen contract and returns a diff against the screen's current source. With id and edits instead of source, checks the screen with the edits applied. findings are things the user would notice, such as a list that gets slow or a view that flashes, each with the better way to write it; repairable ones are repaired by fix, which returns the new source and its diff and installs nothing.", parameters: [("source", "string", "Loom source"), ("id", "string", "screen id to check the contract against"), ("edits", "array", editsDescription), ("fix", "boolean", "return the source with the certain repairs")], required: []),
         ]
     }
 
@@ -133,11 +133,15 @@ public class LoomReadingTools {
             }
             return out
         case "loom_check":
-            if args["edits"] != nil {
-                let id = try screenId(args)
-                return try check(try patched(id: id, args["edits"]), id: id)
-            }
-            return try check(try string(args, "source"), id: args["id"] as? String)
+            let id = try args["edits"] == nil ? args["id"] as? String : screenId(args)
+            let current = id.flatMap { host.draft(of: $0) ?? host.source(of: $0) }
+            let source = try args["edits"].map { try patched(id: id ?? "", $0) } ?? (args["source"] as? String ?? current) ?? string(args, "source")
+            guard args["fix"] as? Bool == true, id.map({ host.moduleImporters(of: $0) == nil }) ?? true else { return try check(source, id: id) }
+            let result = LoomCheckFix.repair(source, file: (id ?? "screen") + ".loom") { _ = try compile($0, id: id, useCurrentSource: false) }
+            var out = try check(result.text, id: id)
+            out.merge(["repaired": result.repaired.map(\.dictionary), "source": result.text,
+                       "diff": LoomPortableAST.shortDiff(from: source, to: result.text, name: id ?? "screen")]) { _, new in new }
+            return out
         case "loom_graph":
             let query = try string(args, "query")
             let screens = host.screens().map(\.id).filter { host.moduleImporters(of: $0) == nil }
@@ -160,7 +164,7 @@ public class LoomReadingTools {
 
     func screenId(_ args: [String: Any]) throws -> String {
         let id = try string(args, "id")
-        guard LoomReadingTools.isValidScreenId(id), host.screens().contains(where: { $0.id == id }) else { throw LoomToolError("unknown screen \(id); see loom_list_screens") }
+        guard LoomScreenResolver.isValidScreenId(id), host.screens().contains(where: { $0.id == id }) else { throw LoomToolError("unknown screen \(id); see loom_list_screens") }
         return id
     }
 
@@ -189,10 +193,6 @@ public class LoomReadingTools {
                       host: host.vocabulary, libraries: host.libraries)
     }
 
-    public static func isValidScreenId(_ id: String) -> Bool {
-        LoomScreenResolver.isValidScreenId(id)
-    }
-
     func string(_ args: [String: Any], _ key: String) throws -> String {
         guard let v = args[key] as? String, !v.isEmpty else { throw LoomToolError("missing \(key)") }
         return v
@@ -212,13 +212,14 @@ public class LoomReadingTools {
             return out
         }
         do {
-            let doc = try compile(source, id: id, useCurrentSource: false)
+            let (doc, found) = try LoomCompilation.capturingWarnings { try compile(source, id: id, useCurrentSource: false) }
+            out["findings"] = found.map { LoomCheckIssue($0, file: (id ?? "screen") + ".loom", severity: "warning").dictionary }
             out["compileMs"] = round((ProcessInfo.processInfo.systemUptime - t0) * 10000) / 10
             out["nodes"] = doc.nodes.count
             out["bytes"] = doc.encoded().count
             out["state"] = doc.state.map { $0.name }
             if let id = id {
-                guard LoomReadingTools.isValidScreenId(id), let bundled = host.bundledDocument(of: id) else { throw LoomToolError("no screen \(id)") }
+                guard LoomScreenResolver.isValidScreenId(id), let bundled = host.bundledDocument(of: id) else { throw LoomToolError("no screen \(id)") }
                 if let problem = LoomScreenResolver.contractViolation(doc, against: bundled) { out["contract"] = problem }
             }
             return out

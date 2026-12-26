@@ -47,6 +47,9 @@ loomc docs Toggle                     # one entry: a view, a modifier or a funct
 loomc docs search scroll bottom       # lines that mention every word, in any order
 ```
 
+Check when a change is complete and again before you show, install or publish it, not after every keystroke. Let `--fix` write the certain repairs, then repair the rest by hand.
+Over MCP every edit already answers with the `findings` of the changed file; `loom_check` looks at a whole project, and its `fix: true` repairs it.
+
 Pass `--trust user` or `--trust untrusted` to `check` and `test` for plugins and widgets. Look at every PNG you render, in both themes.
 
 ## Standalone and host

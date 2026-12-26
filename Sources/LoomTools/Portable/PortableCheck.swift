@@ -20,6 +20,11 @@ public struct LoomCheckIssue: Equatable {
         self.fix = fix
     }
 
+    public init(_ failure: LoomCompilationFailure, file: String, severity: String) {
+        self.init(file: failure.file ?? file, line: failure.line, column: failure.column, severity: severity,
+                  message: failure.message.split(whereSeparator: \.isNewline).joined(separator: " "), fix: failure.fix)
+    }
+
     public var isError: Bool { severity == "error" }
 
     public var formattedLine: String {

@@ -345,9 +345,25 @@ final class HostedPlaybackTests: XCTestCase {
         window.close()
     }
 
-    func testHostedPlayersFollowScaledAndOffsetContainers() throws {
+    private func hostedView(_ source: String, height: CGFloat, deferred: Bool = false) throws -> (view: LoomView, players: () -> [String: TestPlayer]) {
         var made: [String: TestPlayer] = [:]
-        let doc = try Document(data: LoomCompiler.compile("""
+        let document = try Document(data: LoomCompiler.compile(source).encoded())
+        let view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: height), rendersInitially: false)
+        view.hostedLayers = { element in
+            let player = TestPlayer(key: element.style.image)
+            made[element.style.image] = player
+            return player
+        }
+        let window = makeWindow(view, style: deferred ? .borderless : [.titled], deferred: deferred)
+        addTeardownBlock {
+            window.contentView = nil
+            window.close()
+        }
+        return (view, { made })
+    }
+
+    func testHostedPlayersFollowScaledAndOffsetContainers() throws {
+        let (view, players) = try hostedView("""
         state shift = 0
         state zoom = 1
         state own = 0
@@ -358,23 +374,12 @@ final class HostedPlaybackTests: XCTestCase {
             Media("leaf").frame(width: 16, height: 16).offset(y: own)
             Spacer()
         }
-        """).encoded())
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 2000), rendersInitially: false)
-        view.hostedLayers = { element in
-            let player = TestPlayer(key: element.style.image)
-            made[element.style.image] = player
-            return player
-        }
-        let window = makeWindow(view, style: [.titled])
-        defer {
-            window.contentView = nil
-            window.close()
-        }
+        """, height: 2000)
         func playing(y: CGFloat, height: CGFloat) -> [String] {
             view.updateNow()
             view.renderer.updateInlinePlayback(visible: nil)
             view.renderer.updateInlinePlayback(visible: CGRect(x: 0, y: y, width: 400, height: height))
-            return made.filter { $0.value.playable.last == true }.keys.sorted()
+            return players().filter { $0.value.playable.last == true }.keys.sorted()
         }
         XCTAssertEqual(playing(y: 0, height: 90), ["inner"])
         XCTAssertEqual(playing(y: 100, height: 16), ["leaf"])
@@ -421,26 +426,14 @@ final class HostedPlaybackTests: XCTestCase {
     }
 
     func testHostsRemovedWithAnExitTransitionLeaveTheListAndPause() throws {
-        var made: [String: TestPlayer] = [:]
-        let doc = try Document(data: LoomCompiler.compile("""
+        let (view, players) = try hostedView("""
         state rows = [1, 2]
         VStack(spacing: 0) { for r in rows key r { Media("p\\(r)").frame(width: 16, height: 16).transition("|fade") } }
-        """).encoded())
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 400), rendersInitially: false)
-        view.hostedLayers = { element in
-            let player = TestPlayer(key: element.style.image)
-            made[element.style.image] = player
-            return player
-        }
-        let window = makeWindow(view, deferred: true)
-        defer {
-            window.contentView = nil
-            window.close()
-        }
+        """, height: 400, deferred: true)
         view.updateNow()
         CATransaction.flush()
         view.renderer.updateInlinePlayback(visible: view.bounds)
-        XCTAssertEqual(made["p1"]?.playable, [true])
+        XCTAssertEqual(players()["p1"]?.playable, [true])
         view.runtime.set("rows", .list([.int(2)]))
         view.updateNow()
         CATransaction.flush()
@@ -449,12 +442,11 @@ final class HostedPlaybackTests: XCTestCase {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
         }
         XCTAssertEqual(view.renderer.playingHosts.compactMap { ($0.hosted as? TestPlayer)?.key }, ["p2"])
-        XCTAssertEqual(made["p1"]?.playable.last, false)
+        XCTAssertEqual(players()["p1"]?.playable.last, false)
     }
 
     func testHostedPlayersFollowRowEditsAndMovedContainers() throws {
-        var made: [String: TestPlayer] = [:]
-        let doc = try Document(data: LoomCompiler.compile("""
+        let (view, players) = try hostedView("""
         state rows = [1, 2, 3]
         state gap = 0
         state size = 16
@@ -465,30 +457,19 @@ final class HostedPlaybackTests: XCTestCase {
             }
             Spacer()
         }
-        """).encoded())
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 2000), rendersInitially: false)
-        view.hostedLayers = { element in
-            let player = TestPlayer(key: element.style.image)
-            made[element.style.image] = player
-            return player
-        }
-        let window = makeWindow(view, style: [.titled])
-        defer {
-            window.contentView = nil
-            window.close()
-        }
+        """, height: 2000)
         func playing(_ rows: [Int], y: CGFloat, height: CGFloat) -> [Int] {
             view.runtime.set("rows", .list(rows.map { .int($0) }))
             view.updateNow()
             view.renderer.updateInlinePlayback(visible: nil)
             view.renderer.updateInlinePlayback(visible: CGRect(x: 0, y: y, width: 400, height: height))
-            return rows.filter { made["p\($0)"]?.playable.last == true }
+            return rows.filter { players()["p\($0)"]?.playable.last == true }
         }
         XCTAssertEqual(playing([1, 2, 3], y: 90, height: 60), [2])
         let generation = LoomLayer.geometryGeneration
         XCTAssertEqual(playing([1, 2, 3, 4], y: 290, height: 60), [4])
         XCTAssertEqual(playing([1, 2, 3], y: 290, height: 60), [])
-        XCTAssertEqual(made["p4"]?.playable.last, false)
+        XCTAssertEqual(players()["p4"]?.playable.last, false)
         XCTAssertEqual(LoomLayer.geometryGeneration, generation)
         XCTAssertEqual(playing([5, 1, 2, 3], y: 190, height: 60), [2])
         XCTAssertEqual(playing([1, 2, 3], y: 190, height: 60), [3])

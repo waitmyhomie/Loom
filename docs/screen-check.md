@@ -7,6 +7,8 @@
 ./LoomDesktop screens/chats.loom --check --data none,one,many --steps open,scroll,resize,close --find rows-jump --json report.json
 ```
 
+The screen driver finds the program by itself: `python3 tools/drive/drive.py my.loom --check` in a Loom checkout, `tools/loom/loom drive <screen-id> --check` in Telegram, which adds the prelude, the texts and the theme of the app. Both take `--case`, `--size`, `--scale` and `--json`.
+
 The exit status is 0 without findings, 1 with findings and 2 when the document can't be run. Without options it runs every kind of data, every step and every kind of finding. It takes `--prelude`, `--mock`, `--scenario`, `--theme`, `--strings`, `--media`, `--icons`, `--size` and `--scale` like a run of the screen. A screen that imports `telegram:` modules needs the app's `prelude.loom`. On Linux and Windows the libraries of `name.libraries.json` beside the document are read too.
 
 ## What a run does

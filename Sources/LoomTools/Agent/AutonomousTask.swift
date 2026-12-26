@@ -140,7 +140,7 @@ extension LoomAgentTools {
             tried.removeAll()
             options.removeAll()
             guard remaining == 0 else { continue }
-            let diff = Self.shortDiff(from: original, to: best, name: id)
+            let diff = LoomPortableAST.shortDiff(from: original, to: best, name: id)
             guard cost + diff.utf8.count <= tokens * 3 else { return report("tokens") }
             cost += diff.utf8.count
             var result = report("success")

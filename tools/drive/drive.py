@@ -360,6 +360,8 @@ def main(argv=None, host=None, root=None):
     parser.add_argument("--still", action="append", default=[], help="id expected to stay still, repeatable")
     parser.add_argument("--interrupt", type=decode, default={}, help="step to interrupt the last movement")
     parser.add_argument("--interrupt-at", type=int, default=0, help="virtual ms before interruption, default halfway")
+    parser.add_argument("--check", action="store_true", help="run with generated data and report rows that jump, "
+                        "pictures that flash and drawing for nothing")
     parser.add_argument("--request", type=Path, help="read a JSON object with the same option names from a file")
     for flag in ("night", "day", "rtl", "frames", "reduced-motion", "json"):
         parser.add_argument("--" + flag, action="store_true")
@@ -420,9 +422,19 @@ def run(args, host, temp):
         setup["reducedMotion"] = True
     if not isinstance(args.steps, list) or len(args.steps) > 100:
         raise ValueError("--steps expects at most 100 actions")
-    command = [binary(), file.resolve(), "--drive", "--scale", str(args.scale), *extra]
+    command = [binary(), file.resolve(), "--check" if args.check else "--drive", "--scale", str(args.scale), *extra]
     if args.case:
         command += ["--scenario", args.case]
+    if args.check:
+        if args.steps or args.motion or any(setup.get(key) for key in ("state", "libraries", "strings", "direction", "theme")):
+            raise ValueError("--check plays its own steps and data, use it with --case, --size, --scale and --json")
+        if args.size:
+            command += ["--size", args.size]
+        report = temp / "report.json"
+        result = subprocess.run([*command, *(["--json", report] if args.json else [])], stdout=subprocess.DEVNULL if args.json else None)
+        if args.json and report.is_file():
+            print(report.read_text(encoding="utf-8"))
+        raise SystemExit(result.returncode)
     report = drive(command, setup, args.steps, args.frames, args.focus, args if args.motion else None)
     if args.strip:
         runpy.run_path(str(Path(__file__).with_name("motion.py")))["strip"](drive, command, setup, args, temp)

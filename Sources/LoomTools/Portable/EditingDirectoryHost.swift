@@ -27,7 +27,7 @@ public class LoomEditingDirectoryHost: LoomReadingDirectoryHost, LoomEditingHost
     }
 
     public func writeScreen(id: String, source: String, request: String) throws {
-        guard LoomEditingTools.isValidScreenId(id) else { throw LoomToolError("bad screen id") }
+        guard LoomScreenResolver.isValidScreenId(id) else { throw LoomToolError("bad screen id") }
         let change = historyChange(id: id)
         do {
             let base = bundledSource(of: id)
@@ -40,7 +40,7 @@ public class LoomEditingDirectoryHost: LoomReadingDirectoryHost, LoomEditingHost
     }
 
     public func revertScreen(id: String) throws {
-        guard LoomEditingTools.isValidScreenId(id) else { throw LoomToolError("bad screen id") }
+        guard LoomScreenResolver.isValidScreenId(id) else { throw LoomToolError("bad screen id") }
         if (try? moveHistory(id: id, .goto(0))) != nil { return }
         try resolver.removeOverride(id: id)
     }
@@ -80,7 +80,7 @@ public class LoomEditingDirectoryHost: LoomReadingDirectoryHost, LoomEditingHost
                 try store.removeShown(id: id)
                 let fresh = LoomOverrideHistory(id: id, created: store.now())
                 try store.save(fresh)
-                return (fresh, LoomEditingTools.shortDiff(from: before, to: shownSource(of: id), name: id))
+                return (fresh, LoomPortableAST.shortDiff(from: before, to: shownSource(of: id), name: id))
             }
             let target = try current.target(move)
             let bundled = isComponents ? nil : bundledDocument(of: id)
@@ -90,7 +90,7 @@ public class LoomEditingDirectoryHost: LoomReadingDirectoryHost, LoomEditingHost
                 if module { return self.resolver.validateModule(id: id, source: candidate) }
                 return bundled.flatMap { self.resolver.validate(id: id, source: candidate, bundled: $0) }
             }
-            return (moved, LoomEditingTools.shortDiff(from: before, to: shownSource(of: id), name: id))
+            return (moved, LoomPortableAST.shortDiff(from: before, to: shownSource(of: id), name: id))
         } catch let e as LoomOverrideError {
             throw LoomToolError(e.description)
         }

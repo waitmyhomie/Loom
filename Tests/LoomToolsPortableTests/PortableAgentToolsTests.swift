@@ -13,11 +13,6 @@ final class PortableAgentToolsTests: XCTestCase {
     ]
     private let home = "import shop\nstate count = 1\nVStack {\n    PriceTag(label: \"Tea\")\n    Text(l10n(\"Cart.Title\")).id(\"title\").padding(8)\n    Button(\"Buy\") { shop.buy(\"tea\") }\n}\n"
 
-    private func makeDirectory() throws -> URL {
-        let url = try temporaryFolder()
-        return url
-    }
-
     @discardableResult
     private func write(_ path: String, _ content: String, in folder: URL) throws -> URL {
         let url = folder.appendingPathComponent(path)
@@ -29,7 +24,7 @@ final class PortableAgentToolsTests: XCTestCase {
     private func screenPath(_ id: String) -> String { "packages/Shop/Sources/ShopUI/Loom/\(id).loom" }
 
     private func makeRepository() throws -> URL {
-        let repo = try makeDirectory()
+        let repo = try temporaryFolder()
         try write(screenPath("shop.home"), home, in: repo)
         try write(screenPath("shop.empty"), "Text(\"Nothing here\")\n", in: repo)
         try write("en.strings", "\"Cart.Title\" = \"Your cart\";\n\"Cart.Empty\" = \"Nothing here\";\n\"Cart.Total\" = \"Total\";\n", in: repo)
@@ -69,8 +64,23 @@ final class PortableAgentToolsTests: XCTestCase {
         String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
+    func testCheckAndEditAnswerWithFindingsAndFixReturnsTheRepairedSource() throws {
+        let repo = try makeRepository(), fades = home.replacingOccurrences(of: ".padding(8)", with: ".keyframes(opacity: [1, 0], duration: 0.2)")
+        let found = try tool("loom_check", try json(["source": fades, "id": "shop.home"]), in: repo)
+        let finding = try XCTUnwrap((found["findings"] as? [[String: Any]])?.first)
+        XCTAssertEqual([finding["file"] as? String, finding["severity"] as? String], ["shop.home.loom", "warning"])
+        XCTAssertEqual([finding["line"] as? Int, (found["findings"] as? [Any])?.count], [5, 1])
+        XCTAssertEqual(finding["repairable"] as? Bool, true)
+        let written = try tool("loom_write_screen", try json(["source": fades, "id": "shop.home"]), in: repo)
+        XCTAssertEqual((written["findings"] as? [Any])?.count, 1)
+        let repaired = try tool("loom_check", "{\"id\": \"shop.home\", \"fix\": true}", in: repo)
+        XCTAssertEqual(repaired["source"] as? String, fades.replacingOccurrences(of: ".keyframes", with: ".opacity(0).keyframes"))
+        XCTAssertEqual([(repaired["findings"] as? [Any])?.count, (repaired["repaired"] as? [Any])?.count], [0, 1])
+        XCTAssertEqual(try tool("loom_read_screen", "{\"id\": \"shop.home\"}", in: repo)["source"] as? String, fades, "fix installs nothing")
+    }
+
     func testToolsPrintsTheSchemasOfThePortableTools() throws {
-        let result = LoomPortableCommandLine.run(["loomc", "tools"], host: profile, currentDirectory: try makeDirectory())
+        let result = LoomPortableCommandLine.run(["loomc", "tools"], host: profile, currentDirectory: try temporaryFolder())
         XCTAssertEqual(result.exitCode, 0, result.stderr)
         let schemas = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [[String: Any]])
         XCTAssertEqual(schemas.compactMap { $0["name"] as? String }, toolNames)
@@ -85,7 +95,7 @@ final class PortableAgentToolsTests: XCTestCase {
     }
 
     func testHelpAndUsageErrors() throws {
-        let folder = try makeDirectory()
+        let folder = try temporaryFolder()
         let help = LoomPortableCommandLine.run(["loomc", "help"], currentDirectory: folder).stdout
         XCTAssertTrue(help.contains("loomc tools "))
         XCTAssertTrue(help.contains("loomc tool <name>"))
@@ -238,7 +248,7 @@ final class PortableAgentToolsTests: XCTestCase {
     }
 
     func testAModuleErrorQuotesOneLineOfAWindowsSource() throws {
-        let folder = try makeDirectory()
+        let folder = try temporaryFolder()
         let screen = try write("news.loom", "import \"./row.loom\"\nVStack { Row() }\n", in: folder)
         try write("row.loom", "component Row() { Text(\"a\") }\n", in: folder)
         let savedCompile = LoomCompilation.compile, savedCompileWithModules = LoomCompilation.compileWithModules
@@ -287,8 +297,8 @@ final class PortableAgentToolsTests: XCTestCase {
         throw XCTSkip("Creating symbolic links needs a privilege on Windows")
         #else
         let repo = try makeRepository()
-        let outside = try write("outside/secret.loom", "Text(\"secret\")\n", in: makeDirectory())
-        let module = try write("outside/parts.loom", "component Part() { Text(\"secret\") }\n", in: makeDirectory())
+        let outside = try write("outside/secret.loom", "Text(\"secret\")\n", in: temporaryFolder())
+        let module = try write("outside/parts.loom", "component Part() { Text(\"secret\") }\n", in: temporaryFolder())
         let folder = repo.appendingPathComponent("packages/Shop/Sources/ShopUI/Loom")
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("shop.link.loom"), withDestinationURL: outside)
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("shop.parts.loom"), withDestinationURL: module)
@@ -307,7 +317,7 @@ final class PortableAgentToolsTests: XCTestCase {
         throw XCTSkip("Creating symbolic links needs a privilege on Windows")
         #else
         let repo = try makeRepository()
-        let folder = try makeDirectory()
+        let folder = try temporaryFolder()
         try write("shop.parts.loom", "component Part() { Text(\"part\") }\n", in: folder)
         try FileManager.default.removeItem(at: repo.appendingPathComponent("overrides"))
         try FileManager.default.createSymbolicLink(at: repo.appendingPathComponent("overrides"), withDestinationURL: folder)

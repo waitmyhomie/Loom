@@ -1,9 +1,11 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 class ProjectToolsTests(unittest.TestCase):
@@ -18,7 +20,7 @@ class ProjectToolsTests(unittest.TestCase):
         replies = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual([r["id"] for r in replies], list(range(len(requests))))
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-03-26")
-        self.assertEqual([t["name"] for t in replies[1]["result"]["tools"]], ["loom_drive", "loom_survey"])
+        self.assertEqual([t["name"] for t in replies[1]["result"]["tools"]], ["loom_drive", "loom_survey", "loom_run_check"])
         return [r["result"] for r in replies[2:]]
 
     def test_drive_and_survey(self):
@@ -35,6 +37,20 @@ class ProjectToolsTests(unittest.TestCase):
             self.assertFalse(survey["isError"], survey)
             self.assertIn('"actions": 1', survey["content"][0]["text"])
 
+    @unittest.skipIf(os.name == "nt", "runs a shell script")
+    def test_running_check_reports_findings_without_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            desktop = Path(folder, "desktop")
+            desktop.write_text('#!/bin/sh\n[ "$2" = --check ] || exit 2\ngrep -q broken "$1" && exit 2\necho "$1:7: rows-jump"\nexit 1\n')
+            desktop.chmod(0o755)
+            Path(folder, "page.loom").write_text('Text("a")', encoding="utf-8")
+            Path(folder, "broken.loom").write_text("broken", encoding="utf-8")
+            with mock.patch.dict(os.environ, LOOM_DESKTOP=str(desktop)):
+                found, broken = self.run_tools(folder, ("loom_run_check", dict(screen="page.loom")), ("loom_run_check", dict(screen="broken.loom")))
+            self.assertFalse(found["isError"], found)
+            self.assertEqual(found["content"][0]["text"], "page.loom:7: rows-jump\n")
+            self.assertTrue(broken["isError"], broken)
+
     def test_cannot_leave_project(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "game"
@@ -50,6 +66,8 @@ class ProjectToolsTests(unittest.TestCase):
                                      ("loom_drive", dict(screen=str(outside))),
                                      ("loom_drive", dict(screen="main.loom", strip="attack.svg")),
                                      ("loom_survey", dict(screens=["../other.loom"])),
+                                     ("loom_run_check", dict(screen="../other.loom")),
+                                     ("loom_run_check", dict(screen="link.loom")),
                                      ("loom_drive", dict(screen="main.loom", request="../token")),
                                      ("loom_drive", dict(screen="main.loom", steps="--all")))
             for result in results:

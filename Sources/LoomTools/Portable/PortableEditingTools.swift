@@ -83,6 +83,7 @@ public class LoomEditingTools: LoomReadingTools {
             var installed = applied(id, diff: report["diff"])
             installed["changes"] = report["changes"]
             installed["transaction"] = report["transaction"]
+            installed["findings"] = report["findings"]
             if let renderCheck = report["renderCheck"] { installed["renderCheck"] = renderCheck }
             if let note = report["note"] { installed["note"] = note }
             return installed
@@ -90,7 +91,7 @@ public class LoomEditingTools: LoomReadingTools {
             let id = try screenId(args)
             let before = editingHost.source(of: id) ?? ""
             try editingHost.revertScreen(id: id)
-            return applied(id, diff: LoomEditingTools.shortDiff(from: before, to: editingHost.source(of: id) ?? "", name: id))
+            return applied(id, diff: LoomPortableAST.shortDiff(from: before, to: editingHost.source(of: id) ?? "", name: id))
         case "loom_history":
             return try editingHost.history(id: try historyId(args)).report
         case "loom_undo", "loom_redo", "loom_goto":
@@ -120,24 +121,18 @@ public class LoomEditingTools: LoomReadingTools {
             return ["source": source, "constants": LoomEditingTools.constantsReport(prelude: editingHost.prelude, components: source)]
         case "loom_write_components":
             let source = try string(args, "source")
-            do {
-                let libraries = editingHost.overrideLibraries
-                let document = try LoomCompilation.document(source + "\nText(\"\")", prelude: editingHost.prelude, libraries: libraries, trust: editingHost.overrideTrust)
-                if let problem = libraries.violation(document, trust: editingHost.overrideTrust) { throw LoomToolError(problem) }
-                let asPrelude = try LoomCompilation.document("Text(\"\")", prelude: [editingHost.prelude, source].compactMap { $0 }.joined(separator: "\n"), libraries: libraries, trust: editingHost.overrideTrust)
-                if let problem = libraries.violation(asPrelude, trust: editingHost.overrideTrust) { throw LoomToolError(problem) }
-            } catch { throw LoomToolError("components do not compile: \(error)") }
+            if let problem = Self.componentsProblem(source, host: editingHost) { throw LoomToolError(problem) }
             if args["dry_run"] as? Bool == true {
                 let diff = LoomTextMerge.unifiedDiff(from: editingHost.components(), to: source, name: "components.loom") ?? ""
                 return ["written": false, "components": LoomSyntax.components(source).map { $0.name }, "constants": LoomEditingTools.constants(in: source).map { $0.name }, "diff": diff]
             }
             let before = editingHost.components()
             try editingHost.writeComponents(source, request: (args["request"] as? String) ?? "")
-            return applied(LoomOverrideHistory.componentsID, diff: LoomEditingTools.shortDiff(from: before, to: editingHost.components(), name: LoomOverrideHistory.componentsID))
+            return applied(LoomOverrideHistory.componentsID, diff: LoomPortableAST.shortDiff(from: before, to: editingHost.components(), name: LoomOverrideHistory.componentsID))
         case "loom_revert_components":
             let before = editingHost.components()
             try editingHost.revertComponents()
-            return applied(LoomOverrideHistory.componentsID, diff: LoomEditingTools.shortDiff(from: before, to: editingHost.components(), name: LoomOverrideHistory.componentsID))
+            return applied(LoomOverrideHistory.componentsID, diff: LoomPortableAST.shortDiff(from: before, to: editingHost.components(), name: LoomOverrideHistory.componentsID))
         default:
             return try super.dispatch(name, args)
         }
@@ -168,9 +163,9 @@ public class LoomEditingTools: LoomReadingTools {
         do {
             let libraries = host.overrideLibraries
             let document = try LoomCompilation.document(source + "\nText(\"\")", prelude: host.prelude, libraries: libraries, trust: host.overrideTrust)
-            if let problem = libraries.violation(document, trust: host.overrideTrust) { return problem }
+            if let problem = libraries.violation(document, trust: host.overrideTrust) { return "components do not compile: \(problem)" }
             let asPrelude = try LoomCompilation.document("Text(\"\")", prelude: [host.prelude, source].compactMap { $0 }.joined(separator: "\n"), libraries: libraries, trust: host.overrideTrust)
-            return libraries.violation(asPrelude, trust: host.overrideTrust)
+            return libraries.violation(asPrelude, trust: host.overrideTrust).map { "components do not compile: \($0)" }
         } catch {
             return "components do not compile: \(error)"
         }
@@ -198,18 +193,11 @@ public class LoomEditingTools: LoomReadingTools {
         }
     }
 
-    static let maxDiffLines = LoomPortableAST.maxDiffLines
-
-    static func shortDiff(from old: String, to new: String, name: String) -> String {
-        LoomPortableAST.shortDiff(from: old, to: new, name: name)
-    }
-
-    static let maxEdits = LoomPortableAST.maxEdits
-
     static func drafted(_ id: String, report: [String: Any]) -> [String: Any] {
         var out: [String: Any] = ["installed": false, "draft": true, "id": id,
                                   "note": "Saved as the unapplied change in the open editor. The user applies it with Run; to apply it yourself when asked, call again with apply true."]
         out["transaction"] = report["transaction"]
+        out["findings"] = report["findings"]
         out["changes"] = report["changes"]
         out["diff"] = report["diff"]
         return out

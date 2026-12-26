@@ -1,6 +1,7 @@
 import Foundation
 import LoomCompiler
 import LoomCore
+@_spi(LoomTools) import LoomUI
 
 public enum LoomCheckFix {
     static let rounds = 20
@@ -22,6 +23,18 @@ public enum LoomCheckFix {
             guard isBetter else { break }
         }
         return (text, report, repaired)
+    }
+
+    public static func repair(_ source: String, file: String, compile: (String) throws -> Void) -> (text: String, report: [LoomCheckIssue], repaired: [LoomCheckIssue]) {
+        run(source, findings(source, file: file, compile: compile), issues: { $0 }) { findings($0, file: file, compile: compile) }
+    }
+
+    public static func findings(_ source: String, file: String, compile: (String) throws -> Void) -> [LoomCheckIssue] {
+        do {
+            return try LoomCompilation.capturingWarnings { try compile(source) }.1.map { LoomCheckIssue($0, file: file, severity: "warning") }
+        } catch {
+            return [LoomCheckIssue(error as? LoomCompilation.Failure ?? LoomCompilation.Failure(message: "\(error)"), file: file, severity: "error")]
+        }
     }
 
     struct Change {

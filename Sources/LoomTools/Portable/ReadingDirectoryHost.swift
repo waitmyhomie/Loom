@@ -92,7 +92,7 @@ public class LoomReadingDirectoryHost: LoomReadingHost {
         ((try? FileManager.default.contentsOfDirectory(atPath: overrides.path)) ?? [])
             .filter { $0.hasSuffix(".loom") && !$0.hasSuffix(".default.loom") && $0 != "components.loom" }
             .map { ($0 as NSString).deletingPathExtension }
-            .filter { LoomReadingTools.isValidScreenId($0) }
+            .filter { LoomScreenResolver.isValidScreenId($0) }
     }
 
     public func screens() -> [(id: String, origin: String)] {
@@ -109,7 +109,7 @@ public class LoomReadingDirectoryHost: LoomReadingHost {
     func bundledOrigin(_ id: String) -> String { "bundled" }
 
     public func source(of id: String) -> String? {
-        guard LoomReadingTools.isValidScreenId(id) else { return nil }
+        guard LoomScreenResolver.isValidScreenId(id) else { return nil }
         if resolver.tracksVersions {
             return resolver.activeOverrideSource(id: id) ?? bundledSource(of: id)
         }
@@ -132,7 +132,7 @@ public class LoomReadingDirectoryHost: LoomReadingHost {
     }
 
     public func moduleContext(for id: String?, useCurrentSource: Bool) -> (resolver: LoomModuleResolver?, sourceID: String?) {
-        let screenID = id.flatMap { LoomReadingTools.isValidScreenId($0) ? $0 : nil }
+        let screenID = id.flatMap { LoomScreenResolver.isValidScreenId($0) ? $0 : nil }
         if useCurrentSource, let screenID, resolver.overrideURL(id: screenID)?.pathExtension != "loom", let url = bundled()[screenID] {
             let file = url.standardizedFileURL.resolvingSymlinksInPath()
             return (resolver.baselineModules(for: screenID, bundledURL: file), file.path)
