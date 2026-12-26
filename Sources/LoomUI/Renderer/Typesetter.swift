@@ -573,6 +573,7 @@ public final class Typesetter: TextMeasurer, LoomSpanTextLayout {
     let spoilers = Spoilers()
     public var textFieldInset: CGFloat = 8
     var alignsTextFieldsByWritingDirection = false
+    var hostsTextFields = false
     var measureChild: ((Element, CGSize) -> CGSize?)?
     var measureNative: ((Element, CGFloat) -> CGSize?)?
     var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { block, mark, origin in
@@ -1079,7 +1080,7 @@ public final class Typesetter: TextMeasurer, LoomSpanTextLayout {
             let width = maxWidth.isFinite ? maxWidth : 200
             return CGSize(width: width, height: min(tokens(element, width: width).height, LoomTokenFlow.maximumHeight))
         case .textField where s.lineLimit > 1 || Field.wrapsPlaceholder(element):
-            let width = maxWidth.isFinite ? maxWidth : 200, inner = width + s.padding.horizontal - Field.inset(element, self) - Field.edge(element, self)
+            let width = maxWidth.isFinite ? maxWidth : 200, sides = Field.sides(element, self), inner = width + s.padding.horizontal - sides.leading - sides.trailing
             let field = Field.block(element, self, width: inner)
             var lines = min(field.lines, max(1, s.lineLimit))
             if Field.wrapsPlaceholder(element) { lines = max(lines, Field.block(element, self, width: inner, text: "").lines) }

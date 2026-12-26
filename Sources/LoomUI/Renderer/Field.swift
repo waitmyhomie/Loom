@@ -121,8 +121,11 @@ public final class Field {
     static func wrapsPlaceholder(_ e: Element) -> Bool { e.kind == .textField && e.style.placeholderLines != 1 && !e.style.placeholder.isEmpty }
     static let margin = 5.0
     static func bare(_ e: Element) -> Bool { e.kind == .textField && [nil, .token("clear"), .rgba(0)].contains(e.style.background) }
-    static func edge(_ e: Element, _ type: Typesetter) -> CGFloat { e.kind == .textField && !multiline(e) ? type.textFieldInset + 2 : 10 }
-    static func inset(_ e: Element, _ type: Typesetter) -> CGFloat { max(edge(e, type), e.style.logicalPadding.leading) }
+    static func sides(_ e: Element, _ type: Typesetter) -> (leading: CGFloat, trailing: CGFloat) {
+        let hosted = e.kind == .textField && type.hostsTextFields
+        let edge = e.kind == .textField && !multiline(e) ? type.textFieldInset + 2 : 10
+        return (max(hosted ? 0 : edge, e.style.logicalPadding.leading), hosted ? 8 : edge)
+    }
 
     static func ink(_ e: Element, _ palette: Palette) -> Ink {
         palette.ink(e.effectiveForeground, "text").faded(e.kind == .textField && e.style.disabled ? 0.5 : 1)
@@ -264,14 +267,14 @@ struct FieldLayout {
     let showsHint: Bool
 
     init(_ e: Element, _ type: Typesetter, field: Field?, texts: FieldTexts) {
-        let inset = Field.inset(e, type), edge = Field.edge(e, type), multiline = Field.multiline(e)
+        let sides = Field.sides(e, type), multiline = Field.multiline(e)
         edit = field?.edit ?? LoomTextEdit(texts.text(e))
         opening = Field.prefix(e)
         prefix = opening.utf8.count
         hasSuffix = !Field.suffix(e).isEmpty
         showsHint = edit.text.isEmpty && prefix == 0
         let wrapped = Field.wraps(e, empty: showsHint)
-        let plain = CGRect(x: e.rightToLeft ? edge : inset, y: 0, width: max(0, e.frame.width - edge - inset), height: e.frame.height)
+        let plain = CGRect(x: e.rightToLeft ? sides.trailing : sides.leading, y: 0, width: max(0, e.frame.width - sides.leading - sides.trailing), height: e.frame.height)
         let isSearch = e.kind == .searchField || e.kind == .textField && type.alignsTextFieldsByWritingDirection
         mirrored = !multiline && (isSearch && !showsHint ? edit.marked?.lowerBound != 0 && LoomTextDirection.startsRightToLeft(edit.committedText)
             : e.rightToLeft && (e.kind == .searchField || e.kind == .tokenField || e.style.textAlign == .end))
@@ -528,5 +531,10 @@ extension Screen {
     public var alignsTextFieldsByWritingDirection: Bool {
         get { type.alignsTextFieldsByWritingDirection }
         set { type.alignsTextFieldsByWritingDirection = newValue }
+    }
+
+    public var hostsTextFields: Bool {
+        get { type.hostsTextFields }
+        set { type.hostsTextFields = newValue }
     }
 }

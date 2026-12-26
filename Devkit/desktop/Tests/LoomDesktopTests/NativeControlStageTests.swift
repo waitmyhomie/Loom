@@ -89,6 +89,29 @@ final class NativeControlStageTests: DesktopStageTextTestCase {
         XCTAssertEqual(view.element(id: "tall")?.frame.height, 28)
     }
 
+    func testTheTextOfAFieldOfTheAppStartsAtItsEdgeAsOnTheMac() throws {
+        let words = "one two three four five six seven eight nine"
+        let source = """
+        state text = "\(words)"
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Name", text: $text).frame(width: 200, height: 40).id("line")
+            TextField("Bio", text: $text).lineLimit(4).frame(width: 200).id("lines")
+            TextField("Bio", text: $text).lineLimit(4).padding(leading: 30).frame(width: 200).id("padded")
+        }
+        """
+        for isOfTheApp in [true, false] {
+            DesktopStage.install()
+            let make: LoomNativeControlFactory? = isOfTheApp ? { _, _ in nil } : nil
+            let (view, screen) = try show(source, LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.textField], makeNativeControl: make, measureNativeControl: { _, _ in nil }))
+            let places = try ["line", "lines", "padded"].map { id -> [CGFloat] in
+                let e = try XCTUnwrap(view.element(id: id)), layout = FieldLayout(e, screen.type, field: nil, texts: screen.painter.texts)
+                return [layout.caret(0).minX, layout.area.minX, layout.area.maxX]
+            }
+            XCTAssertEqual(places, isOfTheApp ? [[0, 0, 192], [0, 0, 192], [30, 30, 192]] : [[10, 10, 190], [10, 10, 190], [30, 30, 190]])
+            Desktop.leaveStage()
+        }
+    }
+
     func testFocusGoesToTheControlAndNotToAHiddenField() throws {
         let input = Input()
         let (view, screen) = try show(source, context(hosted: input))

@@ -19,6 +19,7 @@ public protocol LoomViewSurface: AnyObject {
     var inputCaptureHint: String? { get set }
     var textFieldInset: CGFloat { get set }
     var alignsTextFieldsByWritingDirection: Bool { get set }
+    var hostsTextFields: Bool { get set }
     var dragThreshold: CGFloat { get set }
     func wear(_ theme: LoomTheme)
     func report(to view: LoomRuntimeDelegate)
@@ -225,6 +226,10 @@ public extension LoomViewSurface {
         set {}
     }
     var alignsTextFieldsByWritingDirection: Bool {
+        get { false }
+        set {}
+    }
+    var hostsTextFields: Bool {
         get { false }
         set {}
     }
@@ -1125,6 +1130,7 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
 
     private func adoptControls() {
         surface.nativeControls = context.nativeControls
+        surface.hostsTextFields = nativeKinds.contains(.textField)
         let measure = context.makeNativeControl == nil ? nil : context.measureNativeControl
         surface.measuresControls = measure.map { measure in
             { [weak self] element, maxWidth in self.map { LoomNativeControlChange.isMeasuredByHost(element, theme: $0.theme) } == true ? measure(element, maxWidth) : nil }
