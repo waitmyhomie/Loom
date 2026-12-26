@@ -3,7 +3,7 @@ import LoomCore
 import LoomGeometry
 
 extension [UInt8] {
-    subscript(pixel start: Int) -> SIMD4<UInt8> {
+    package subscript(pixel start: Int) -> SIMD4<UInt8> {
         @inline(__always) get {
             precondition(start >= 0 && start < count - 3)
             return SIMD4(self[start], self[start &+ 1], self[start &+ 2], self[start &+ 3])

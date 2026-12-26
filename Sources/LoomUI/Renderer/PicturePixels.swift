@@ -58,7 +58,7 @@ extension PicturePixels: LoomTextPictureBackend {
 extension PictureSheet {
     static func image(_ size: CGSize, scale: CGFloat, with painter: Painter? = nil, _ paint: (Canvas) -> Void) -> LoomPixelImage? {
         guard case let .drawn(width, height, texels) = PictureSheet().draw(size, scale: Double(scale), with: painter, paint) else { return nil }
-        return LoomBitmap.image(texels.flatMap { [$0.z, $0.y, $0.x, $0.w] }, width: width, height: height, bytesPerRow: width * 4, space: LoomRasterSpace.sRGB)
+        return LoomBitmap.image(bgra(texels), width: width, height: height, bytesPerRow: width * 4, space: LoomRasterSpace.sRGB)
     }
 }
 

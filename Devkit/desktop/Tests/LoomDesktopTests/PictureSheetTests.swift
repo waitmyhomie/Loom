@@ -36,6 +36,7 @@ final class PictureSheetTests: XCTestCase {
     }
 
     func testAShapeCutsWhatIsUnderItAlsoInsideACondition() throws {
+        XCTAssertEqual(PictureSheet.bgra([SIMD4(1, 2, 3, 4), SIMD4(5, 6, 7, 0)]), [3, 2, 1, 4, 7, 6, 5, 0])
         let size = CGSize(width: 38, height: 32)
         func view(_ body: String) -> String { "ZStack(alignment: .topLeading) { \(body) }.frame(width: 38, height: 32)" }
         let plain = try alpha(bubble(view), size)

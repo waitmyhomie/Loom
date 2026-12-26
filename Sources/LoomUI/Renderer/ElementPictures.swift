@@ -77,15 +77,7 @@ final class ElementPictures {
             return (held, false)
         case let .drawn(width, height, texels):
             drawn += 1
-            var bgra: [UInt8] = []
-            bgra.reserveCapacity(texels.count * 4)
-            for texel in texels {
-                bgra.append(texel.z)
-                bgra.append(texel.y)
-                bgra.append(texel.x)
-                bgra.append(texel.w)
-            }
-            held.show(width, height, bgra)
+            held.show(width, height, PictureSheet.bgra(texels))
             let moves = known != nil && held.changed >= painter.turn - 1
             held.changed = painter.turn
             return (held, moves)
@@ -100,5 +92,13 @@ final class ElementPictures {
         let count = pictures.count
         pictures = pictures.filter { $0.value.turn >= turn }
         return pictures.count < count
+    }
+}
+
+extension PictureSheet {
+    static func bgra(_ texels: [SIMD4<UInt8>]) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: texels.count * 4)
+        for (index, texel) in texels.enumerated() { bytes[pixel: index * 4] = SIMD4(texel.z, texel.y, texel.x, texel.w) }
+        return bytes
     }
 }
