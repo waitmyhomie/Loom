@@ -170,10 +170,11 @@ public struct Access {
                                                         includesOffscreen: isSegmentItem, trusted: screen.runtime.trust == .app)
     }
 
-    private func visit(_ e: Element, in area: CGRect, _ found: inout [Node]) {
+    private func visit(_ e: Element, in area: CGRect, _ found: inout [Node], inheritedMenu: Bool? = nil) {
         let s = e.style
         if s.hidden || LoomAccessibilityRole.isWithheld(s.accessibilityRole, readsSensitive: readsSensitive) || leavesOut(e) { return }
         let start = found.count
+        let menu = (inheritedMenu ?? (e.parent?.menuOwner != nil)) || e.opensMenu
         defer {
             if s.busy {
                 let loading = strings["VoiceOver.Common.Loading"] ?? "Loading"
@@ -200,13 +201,13 @@ public struct Access {
             node.selected = s.accessibilitySelected
             node.focused = field?.element === e
             node.link = e.singleLink(in: text)
-            node.allowed.formUnion(allowed(e, link: node.link != nil))
+            node.allowed.formUnion(allowed(e, link: node.link != nil, menu: menu))
             node.text = [.field, .area, .search].contains(node.role) ? fieldText(e) : nil
             if node.text != nil, !s.disabled { node.allowed.insert(.select) }
             node.actions = LoomAccessibilityActions(for: e, moves: screen.rowMoves(e), charts: screen.chartSteps(e))
             if hidesText { (node.value, node.range) = ("", nil) }
             add(&node)
-            if e.kind == .text, offersTextActions(e) { add(textActions(e)) }
+            if e.kind == .text, !s.spans.isNull { add(textActions(e)) }
             if node.link == nil, text?.links.isEmpty == false { add(links(e)) }
             guard LoomAccessibilityRole.exposesNestedChildren(named: s.accessibilityRole) else {
                 guard let focus, LoomFocusTraversal.speaks(focus, inside: e, readsSensitive: readsSensitive) else { return }
@@ -219,10 +220,10 @@ public struct Access {
         }
         if e.isPager {
             let pages = e.layoutChildren
-            if !pages.isEmpty { visit(pages[e.selectedPage], in: inside, &found) }
+            if !pages.isEmpty { visit(pages[e.selectedPage], in: inside, &found, inheritedMenu: menu) }
             return
         }
-        for c in e.children where e.hostsChosenAlternative(c) { visit(c, in: inside, &found) }
+        for c in e.children where e.hostsChosenAlternative(c) { visit(c, in: inside, &found, inheritedMenu: menu) }
     }
 
     private func scrolling(_ e: Element) -> Node {
@@ -241,12 +242,13 @@ public struct Access {
                      focused: field?.element === e, allowed: allowed(e).subtracting(.edit))]
     }
 
-    private func allowed(_ e: Element, link: Bool = false) -> Allowed {
+    private func allowed(_ e: Element, link: Bool = false, menu: Bool? = nil) -> Allowed {
         let s = e.style
         var allowed: Allowed = [.reveal]
-        if Field.takes(e) ? e.opensMenu : !s.disabled && e.menuOwner != nil { allowed.insert(.menu) }
+        let fieldEntry = Field.takes(e)
+        if !s.disabled && (fieldEntry ? e.opensMenu : menu ?? (e.menuOwner != nil)) { allowed.insert(.menu) }
         if e.kind == .searchField, !s.disabled, field?.element !== e { allowed.insert(.press) }
-        if Field.takes(e) { return s.disabled ? allowed : allowed.union(Field.secret(e) ? .focus : [.focus, .edit]) }
+        if fieldEntry { return s.disabled ? allowed : allowed.union(Field.secret(e) ? .focus : [.focus, .edit]) }
         let pressable = Screen.interactive(e) && (![.chart, .chartPreview, .chartLegend].contains(e.kind) || s.onTap != nil)
         let offered = e.takesAccessibilityActions(interactive: pressable, trust: screen.runtime.trust, link: link, hasAdjustables: hasAdjustables)
         if offered.press { allowed.insert(.press) }

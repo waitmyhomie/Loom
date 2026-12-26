@@ -5,7 +5,7 @@ extension Screen {
     func textActions(of e: Element) -> [(label: String, hit: LoomTextActionHit)] {
         guard let hosted = type.hosted(e), LoomTextActionRules.handler(of: e) != nil else { return [] }
         return hosted.actions.indices.compactMap { index in
-            let label = hosted.actions[index].label, frame = hosted.actions[index].frames.reduce(CGRect.null) { $0.union($1) }
+            let label = hosted.actions[index].label(), frame = hosted.actions[index].frames.reduce(CGRect.null) { $0.union($1) }
             return label.isEmpty || frame.isNull ? nil : (label, hosted.hit(index, in: e, frame: frame))
         }
     }
