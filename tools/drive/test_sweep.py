@@ -23,6 +23,45 @@ class SweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sweep.documents(root, None, args)
 
+    def test_changed_telegram_theme_selects_all_host_screens(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            for name in ("first", "second"):
+                file = root / f"packages/{name}/Sources/{name}/Loom/{name}.loom"
+                file.parent.mkdir(parents=True)
+                file.write_text('Text("Title").foreground(.accent)', encoding="utf-8")
+            theme = root / "tools/loom/theme/themes.json"
+            theme.parent.mkdir(parents=True)
+            original = '{"Current":{"colors":{"accent":"#2481ccff"}}}'
+            theme.write_text(original, encoding="utf-8")
+            unrelated = theme.with_name("notes.json")
+            unrelated.write_text("{}", encoding="utf-8")
+
+            def git(*args):
+                subprocess.run(["git", "-C", root, *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            git("init", "-q")
+            git("config", "user.name", "Survey Fixture")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "commit.gpgsign", "false")
+            git("config", "core.autocrlf", "false")
+            git("add", ".")
+            git("commit", "-qm", "fixture")
+            args = argparse.Namespace(list=None, changed="HEAD")
+
+            def selected(host):
+                return [name for name, _ in sweep.documents(root, host, args)]
+
+            self.assertEqual(selected(True), [])
+            theme.write_text(original.replace("#2481ccff", "#ff5511ff"), encoding="utf-8")
+            self.assertEqual(selected(None), [])
+            self.assertEqual(selected(True), ["first", "second"])
+            theme.unlink()
+            self.assertEqual(selected(True), ["first", "second"])
+            theme.write_text(original, encoding="utf-8")
+            unrelated.write_text('{"note":"changed"}', encoding="utf-8")
+            self.assertEqual(selected(True), [])
+
     def test_loading_and_error(self):
         mock = {"state": {"nested": {"loading": False, "error": ""}}}
         loading = sweep.setup_for("loading", mock, [])[0]

@@ -34,7 +34,8 @@ def documents(root, host, args):
             return {p for p in raw.decode("utf-8").split("\0") if p}
         changes = git("diff", "--no-renames", "--name-only", "-z", "--end-of-options", args.changed, "--")
         changes |= git("ls-files", "-zo", "--exclude-standard")
-        if not any("LoomTelegram/Resources/" in p or p.endswith("/Localizable.strings") for p in changes):
+        if not any("LoomTelegram/Resources/" in p or p.endswith("/Localizable.strings") or
+                   (host and p == "tools/loom/theme/themes.json") for p in changes):
             changed = {root / re.sub(r"\.(?:mock\.(?:json|loom)|test\.loom)$", ".loom", p) for p in changes}
             while True:
                 more = {page for page in pages.values() if page not in changed and any(
