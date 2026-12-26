@@ -1,0 +1,28 @@
+name: Spelling timings
+on: push
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - shell: bash
+        run: |
+          swift --version
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -c '(Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB'
+          else
+            lscpu; free -m
+          fi
+          python timing.py
