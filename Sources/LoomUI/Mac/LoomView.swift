@@ -769,15 +769,19 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         didSet { childDocumentsChanged(from: oldValue) }
     }
 
+    private var showsMedia: Bool {
+        var found = runtime.root.kind == .media
+        runtime.root.forEachDescendant { found = found || $0.kind == .media }
+        return found && committed
+    }
+
     public var media: LoomNativeControlFactory? {
         didSet {
             if media != nil || !childDocuments.isEmpty { renderer.nativeKinds.insert(.media) } else { renderer.nativeKinds.remove(.media) }
             syncFollowTracking()
             NotificationCenter.default.removeObserver(self, name: LoomMediaData.didChange, object: nil)
             if media != nil || !childDocuments.isEmpty { NotificationCenter.default.addObserver(self, selector: #selector(mediaDataChanged(_:)), name: LoomMediaData.didChange, object: nil) }
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            guard hasMedia, committed else { return }
+            guard showsMedia else { return }
             nativeAppearSuppressed = true
             redrawAll()
         }
@@ -787,9 +791,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         get { renderer.hostedLayers }
         set {
             renderer.hostedLayers = newValue
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            if hasMedia, committed { redrawAll() }
+            if showsMedia { redrawAll() }
         }
     }
 
@@ -798,9 +800,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         set {
             renderer.hostedLayerFilter = newValue
             guard renderer.hostedLayers != nil else { return }
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            if hasMedia, committed { redrawAll() }
+            if showsMedia { redrawAll() }
         }
     }
 
