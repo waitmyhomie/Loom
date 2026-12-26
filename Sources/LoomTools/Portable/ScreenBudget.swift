@@ -38,9 +38,10 @@ public struct LoomScreenBudget {
         costLimits = [:]
         var source: String?
         if let url = file?.deletingPathExtension().appendingPathExtension("budget.json"), FileManager.default.fileExists(atPath: url.path) {
-            let bytes = try Data(contentsOf: url)
-            guard bytes.count <= 4096 else { throw LoomToolError("Expected a numeric budget object in " + url.lastPathComponent) }
-            guard let object = try? JSONDecoder().decode([String: LoomBudgetValue].self, from: bytes) else {
+            let maxBytes = 4096
+            guard let bytes = try? LoomPortableJSON.readBytes(url, limit: maxBytes),
+                  LoomJSON.decodeUTF8(bytes, maxBytes: maxBytes, maxNodes: 512, maxDepth: 8, uniqueKeys: true) != nil,
+                  let object = try? JSONDecoder().decode([String: LoomBudgetValue].self, from: bytes) else {
                 throw LoomToolError("Expected a numeric budget object in " + url.lastPathComponent)
             }
             for (name, raw) in object {

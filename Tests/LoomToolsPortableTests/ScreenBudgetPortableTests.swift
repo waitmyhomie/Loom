@@ -54,12 +54,18 @@ final class ScreenBudgetPortableTests: XCTestCase {
     }
 
     func testInvalidAndOversizedSidecarsAreRejected() throws {
-        for text in ["{\"unknown\":1}", "{\"memoryMB\":-1}", "{\"hitches\":0.5}", "{\"frameMs\":1e309}", "{\"cpuMs\":\"12\"}", "{\"cpuMs\":true}", "{\"cost\":{\"blurs\":false}}", "{\"cost\":true}", "[]", "{", String(repeating: " ", count: 4096) + "{}"] {
+        for text in ["", "{\"cpuMs\":1,\"cpuMs\":2}", "{\"cost\":{\"views\":1,\"views\":2}}", "{\"unknown\":1}", "{\"memoryMB\":-1}", "{\"hitches\":0.5}", "{\"frameMs\":1e309}", "{\"cpuMs\":\"12\"}", "{\"cpuMs\":true}", "{\"cost\":{\"blurs\":false}}", "{\"cost\":true}", "[]", "{", String(repeating: " ", count: 4096) + "{}"] {
             try fixture(text) { file in
                 XCTAssertThrowsError(try LoomScreenBudget(Document(), file: file), text) { error in
                     XCTAssertTrue(error is LoomToolError)
                 }
             }
+        }
+        let directory = try temporaryFolder()
+        let file = directory.appendingPathComponent("example.loom")
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("example.budget.json"), withIntermediateDirectories: true)
+        XCTAssertThrowsError(try LoomScreenBudget(Document(), file: file)) { error in
+            XCTAssertTrue(error is LoomToolError)
         }
     }
 
