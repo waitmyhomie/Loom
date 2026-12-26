@@ -93,12 +93,16 @@ def resolve(rows, selector, optional=False):
 
 
 def summary(rows, frames=False):
+    selectors = collections.Counter(key for row in rows if row.get("visible")
+                                    for key in {row.get("id"), row["path"]})
     for row in rows:
         if not row.get("visible") or row.get("duplicate"):
             continue
         if not (row["actions"] or row["title"] or row.get("id")):
             continue
         result = dict(id=row.get("id", row["path"]), role=row["role"], enabled=not row["disabled"])
+        if selectors[result["id"]] > 1 and selectors[row["path"]] == 1:
+            result["path"] = row["path"]
         if row["title"]:
             result["text"] = row["title"]
         if row.get("label") and row["label"] != row["title"]:
@@ -286,7 +290,7 @@ def describe(row):
     words = [quote(row["id"]), role if role.isascii() and role.isidentifier() else quote(role), quote(row.get("text", "")), "enabled" if row["enabled"] else "disabled"]
     if row.get("actions"):
         words.append("/".join(row["actions"]))
-    words.extend(f"{k}={quote(row[k])}" for k in ("label", "selected", "value", "focused", "frame") if k in row)
+    words.extend(f"{k}={quote(row[k])}" for k in ("label", "selected", "value", "focused", "frame", "path") if k in row)
     return " ".join(words)
 
 

@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -44,6 +45,102 @@ class DriverTests(unittest.TestCase):
     def test_optional_geometry(self):
         row = dict(id="save", path="@0", kind="button", depth=0, text="Go", frame=[1, 2, 3, 4], visible=True)
         self.assertEqual(next(drive.summary(drive.controls([row]), True))["frame"], row["frame"])
+
+    def test_unique_visible_id_keeps_compact_output(self):
+        rows = drive.controls([
+            dict(depth=0, kind="vstack", visible=True, path="@0"),
+            dict(depth=1, kind="button", id="@0.0", path="@0.0", text="Only", visible=True),
+            dict(depth=1, kind="button", id="@0.0", path="@0.1", text="Hidden", visible=False),
+        ])
+        output = list(drive.summary(rows))
+        self.assertEqual(output, [dict(id="@0.0", role="button", enabled=True, text="Only", actions=["press"])])
+        self.assertEqual(drive.describe(output[0]), '"@0.0" button "Only" enabled press')
+        self.assertEqual(drive.resolve(rows, output[0]["id"])["path"], "@0.0")
+
+    def test_paths_count_all_visible_matches(self):
+        rows = drive.controls([
+            dict(depth=0, kind="vstack", visible=True, path="@0"),
+            dict(depth=1, kind="button", id="save", path="@0.0", text="Save", visible=True),
+            dict(depth=2, kind="text", path="@0.0.0", text="Save", visible=True),
+            dict(depth=1, kind="button", id="save", path="@0.1", text="Save", visible=True),
+            dict(depth=1, kind="button", id="@0.0", path="@0.2", text="Other", visible=True),
+            dict(depth=1, kind="button", id="@0.0.0", path="@0.3", text="More", visible=True),
+        ])
+        output = list(drive.summary(rows))
+        self.assertEqual([r["id"] for r in output], ["save", "save", "@0.0", "@0.0.0"])
+        self.assertNotIn("path", output[0])
+        for item, path in zip(output[1:], ("@0.1", "@0.2", "@0.3")):
+            self.assertEqual(item.get("path"), path)
+            self.assertIs(drive.resolve(rows, item["path"]), next(r for r in rows if r["path"] == path))
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            drive.resolve(rows, "@0.0")
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            drive.resolve(rows, "@0.0.0")
+
+    def test_cli_reports_paths_that_can_be_pressed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "fixture.loom"
+            file.write_text('''
+import json
+import sys
+
+rows = [dict(depth=0, kind="vstack", path="@0", visible=True, frame=[0, 0, 300, 200])]
+for i, (element_id, title, visible) in enumerate((
+    ("save", "Save", True), ("save", "Save", True),
+    ("other", "Other", True), ("other", "Other", False),
+)):
+    rows.append(dict(depth=1, kind="button", id=element_id, path=f"@0.{i}", text=title,
+                     tappable=True, visible=visible, frame=[0, 30*i, 100, 25]))
+for line in sys.stdin:
+    request = json.loads(line)
+    events = []
+    if "action" in request:
+        assert request["action"] == "tap"
+        target = request["target"]
+        if target not in ("@0.0", "@0.1", "@0.2"):
+            raise ValueError(target)
+        i = int(target[-1])
+        events = [("first", "second", "other")[i]]
+        rows[i+1]["text"] += "!"
+    print(json.dumps(dict(rows=rows, missing=[], findings=[], changed=[],
+                          events=events, calls=[], sample={}, frames=[])), flush=True)
+''', encoding="utf-8")
+            def run(*args):
+                return subprocess.run([sys.executable, "-B", drive.__file__, str(file), *args],
+                                      env={**os.environ, "LOOM_DESKTOP": sys.executable},
+                                      capture_output=True, encoding="utf-8", timeout=10)
+            initial = run("--json")
+            self.assertEqual(initial.returncode, 0, initial.stderr)
+            output = json.loads(initial.stdout)["elements"]
+            self.assertEqual(output, [
+                dict(id="save", role="button", enabled=True, path="@0.0", text="Save", actions=["press"]),
+                dict(id="save", role="button", enabled=True, path="@0.1", text="Save", actions=["press"]),
+                dict(id="other", role="button", enabled=True, text="Other", actions=["press"]),
+            ])
+            plain = run()
+            self.assertEqual(plain.returncode, 0, plain.stderr)
+            self.assertEqual(plain.stdout.splitlines(), [
+                '"save" button "Save" enabled press path="@0.0"',
+                '"save" button "Save" enabled press path="@0.1"',
+                '"other" button "Other" enabled press',
+            ])
+            for selector in ("save", dict(role="button", text="Save")):
+                rejected = run("--steps", json.dumps([dict(press=selector)]))
+                self.assertEqual(rejected.returncode, 2)
+                self.assertIn("ambiguous", rejected.stderr)
+            steps = [dict(press=output[0]["path"]), dict(press=output[1]["path"]), dict(press="other")]
+            pressed = run("--json", "--steps", json.dumps(steps))
+            self.assertEqual(pressed.returncode, 0, pressed.stderr)
+            actions = json.loads(pressed.stdout)["steps"]
+            self.assertEqual([step["effects"] for step in actions],
+                             [[dict(events=["first"])], [dict(events=["second"])], [dict(events=["other"])]])
+            self.assertEqual([step["shown"][0].get("path") for step in actions], ["@0.0", "@0.1", None])
+            self.assertEqual([step["shown"][0]["text"] for step in actions], ["Save!", "Save!", "Other!"])
+            self.assertEqual([step["removed"] for step in actions], [[], [], []])
+            plain_steps = run("--steps", json.dumps(steps))
+            self.assertEqual(plain_steps.returncode, 0, plain_steps.stderr)
+            self.assertIn('+ "save" button "Save!" enabled press path="@0.0"', plain_steps.stdout)
+            self.assertIn('+ "save" button "Save!" enabled press path="@0.1"', plain_steps.stdout)
 
 
 class DesktopTests(unittest.TestCase):
