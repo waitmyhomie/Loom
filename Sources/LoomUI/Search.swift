@@ -57,7 +57,7 @@ open class LoomSearchFieldBase: LoomSearchEditor {
         }
         presentation.hostAccessibilityChildren = { [weak self, weak presentation] defaults in
             guard let self, let field, let presentation else { return defaults() }
-            return field.model.showsText ? field.spokenChildren(defaults, in: presentation) : accessibilityFieldChildren(parent: presentation)
+            return field.model.showsText ? field.spokenChildren(defaults) : accessibilityFieldChildren(parent: presentation)
         }
     }
 
@@ -291,7 +291,7 @@ open class LoomSearchFieldBase: LoomSearchEditor {
     public override var clearScreenFrame: CGRect {
         guard let field, window != nil else { return .zero }
         if editorOnly {
-            guard let presentation = field.loomPresentation, let frame = field.loomClearFrame(in: presentation) else { return .zero }
+            guard let presentation = field.loomPresentation, let frame = field.loomClearFrame else { return .zero }
             return presentation.screenRect(frame)
         }
         return host?.screenRect(hostRect(field.model.showsSpinner ? spinner.frame : clear.frame)) ?? .zero

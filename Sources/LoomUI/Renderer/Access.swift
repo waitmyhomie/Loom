@@ -244,7 +244,7 @@ public struct Access {
     private func allowed(_ e: Element, link: Bool = false) -> Allowed {
         let s = e.style
         var allowed: Allowed = [.reveal]
-        if Field.takes(e) ? e.opensMenu : e.menuOwner != nil { allowed.insert(.menu) }
+        if Field.takes(e) ? e.opensMenu : !s.disabled && e.menuOwner != nil { allowed.insert(.menu) }
         if e.kind == .searchField, !s.disabled, field?.element !== e { allowed.insert(.press) }
         if Field.takes(e) { return s.disabled ? allowed : allowed.union(Field.secret(e) ? .focus : [.focus, .edit]) }
         let pressable = Screen.interactive(e) && (![.chart, .chartPreview, .chartLegend].contains(e.kind) || s.onTap != nil)

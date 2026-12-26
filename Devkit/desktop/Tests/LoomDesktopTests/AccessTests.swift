@@ -83,8 +83,7 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(events, ["row 100 50", "own", "row 76.5 60", "row 123.5 60"])
         screen.runtime.set("off", .bool(true))
         screen.frame(size, scale: 1, time: 0)
-        try perform(screen, "Play", .menu)
-        XCTAssertEqual(events.last, "row 100 50")
+        XCTAssertEqual(offering(), ["Song", "A", "B"])
     }
 
     func testAKeyEntryIsDescribedByItsGivenValue() throws {

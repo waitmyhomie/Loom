@@ -4027,6 +4027,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         let e = node.element, s = e.style
         guard LoomFocusTraversal.isVisible(e, in: runtime, forTab: false), !isBusy(e) else { return }
         loom_host_redraw()
+        if let hit = node.textAction { return perform(action, on: hit, of: e) }
         if action == .reveal {
             if e.kind == .tokenField {
                 let token = token(node)
@@ -4037,7 +4038,6 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
                 if painter.scrollsTitles(e) { painter.strip(e).reveal(Int(node.part)) }
                 return reveal(e, segmentFrames(of: e).dropFirst(Int(node.part)).first)
             }
-            if let hit = node.textAction { return reveal(e, textActions(of: e).first { $0.hit.isSame(as: hit) }?.hit.frame) }
             let links = node.role == .link && node.part > 0 ? type.links(e).map(\.frame) : [], index = Int(node.part) - 1
             return reveal(e, links.indices.contains(index) ? links[index] : nil)
         }
@@ -4047,12 +4047,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             guard node.enabled, !s.disabled else { return }
             return open(e, link)
         }
-        if let hit = node.textAction {
-            guard action == .press || action == .menu, !s.disabled, let now = textActions(of: e).first(where: { $0.hit.isSame(as: hit) })?.hit else { return }
-            menuPoint = layer(e).apply(CGPoint(x: now.frame.midX, y: now.frame.midY))
-            return _ = now.perform(action == .press ? "tap" : "menu", in: runtime, directInput: action == .press)
-        }
-        guard !s.disabled || action == .named || action == .menu || (action == .press && s.onTap != nil) else { return }
+        guard !s.disabled || action == .named || (action == .press && s.onTap != nil) else { return }
         if e.kind == .timePicker { return adjust(e, Int(node.part) - 1, action, to: value) }
         if e.kind == .codeField { return action == .focus && node.part > 0 ? focus(e, cell: Int(node.part) - 1) : () }
         switch action {
