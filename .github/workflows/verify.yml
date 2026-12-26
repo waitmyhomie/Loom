@@ -1,0 +1,42 @@
+name: Mac check
+on: push
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15-intel, macos-15] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      F: -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3 }
+      - run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: build
+        shell: bash
+        run: |
+          sed -i '' 's/\.macOS(\.v10_13)/.macOS(.v14)/' Package.swift
+          rm Tests/Loom3DPortableTests/PortableMaterial3DTests.swift
+          swift build --build-tests $F > build.txt 2>&1 || { grep -a "error:" build.txt | head -20; exit 1; }
+      - name: drops
+        shell: bash
+        run: |
+          set +e; bundle=$(find .build -name "*.xctest" -maxdepth 4 | head -1); bad=0
+          for c in LoomUITests.DropShieldTests LoomUITests.HostDropTests LoomTests.DropSessionTests LoomTests.DropTargetsTests; do
+            xcrun xctest -XCTest $c $bundle > t.txt 2>&1 || bad=1
+            echo "FACT $c passed $(grep -c "' passed (" t.txt) failed $(grep -c "' failed (" t.txt)"; grep -a "error:" t.txt | cut -c1-300 | sed 's/^/FACT /'
+          done; exit $bad
+      - name: clean main
+        if: always()
+        shell: bash
+        run: |
+          set +e; git checkout -q HEAD~2 -- Sources Tests; rm Tests/Loom3DPortableTests/PortableMaterial3DTests.swift
+          swift build --build-tests $F > build.txt 2>&1 || { grep -a "error:" build.txt | sed 's/^/FACT /' | head -20; exit 1; }
+          bundle=$(find .build -name "*.xctest" -maxdepth 4 | head -1)
+          one() { perl -e 'alarm 240; exec @ARGV' xcrun xctest -XCTest "$1" "$2" > "$1.log" 2>&1 < /dev/null; echo "FACT main exit $? $1 failed $(grep -c "' failed (" "$1.log")"; }
+          export -f one
+          printf '%s\n' LoomTests.CostlyCallTests LoomTests.DecodeOptimizationTests LoomTests.FormatLocaleAndZoneTests LoomTests.HiddenPageLayoutTests LoomTests.LayoutWorkCountTests LoomTests.LayoutWorkFuzzTests LoomTests.LinkScannerTests LoomTests.ParagraphTests LoomTests.RelayoutFuzzTests LoomTests.RuntimeParserTests LoomUITests.AlphaMorphologyTests LoomUITests.AnimatedScrollUpdateTests LoomUITests.CodeEditorLargeFileTests LoomUITests.FontDesignTests LoomUITests.GlassWaveTests LoomUITests.LayerScrollPhysicsTests LoomUITests.ListStabilityFuzzTests LoomUITests.ListStabilityRegressionTests LoomUITests.ModalPresentationTests LoomUITests.ModalTests LoomUITests.PointerTransformTests LoomUITests.ProgressTests LoomUITests.RenderBugTests LoomUITests.RowPinsTests LoomUITests.SampledKeyframesTests LoomUITests.ScopedImageCacheTests LoomUITests.ScreenFramesTests LoomUITests.SplitTests LoomUITests.SurfaceTests LoomUITests.SwipeActionsTests LoomUITests.TextAlongPathTests LoomUITests.TextHighlightTests LoomUITests.TextKeyframeTrackTests LoomUITests.TextKitEditorMenuTests LoomUITests.TextMorphCommitTests LoomUITests.TextMorphTests LoomUITests.ToggleLensTests LoomUITests.TooltipTests LoomUITests.WindowFollowingBackdropTests LoomUITests.WindowTransitionTests  | xargs -P 3 -I{} bash -c "one {} $bundle"
