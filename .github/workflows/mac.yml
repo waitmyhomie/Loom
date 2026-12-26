@@ -1,0 +1,44 @@
+name: mac tests
+on: push
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [branch]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.side == 'main' && 'TelegramMessenger/Loom' || github.repository }}
+          ref: ${{ matrix.side == 'main' && 'main' || github.sha }}
+      - run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: build
+        run: set -o pipefail; swift build --build-tests -Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types 2>&1 | tee build.txt | grep -E "error:|Compiling|Build" | tail -40
+      - name: tests
+        shell: bash
+        run: |
+          set +e
+          flags=(-Xswiftc -Xfrontend -Xswiftc -disable-round-trip-debug-types)
+          swift test list --skip-build "${flags[@]}" 2>/dev/null | grep '^LoomUITests\.' | sed 's|/.*||' | sort -u > classes.txt
+          wc -l classes.txt
+          test -s classes.txt || exit 1
+          while read c; do
+            perl -e 'alarm 240; exec @ARGV' swift test --skip-build "${flags[@]}" --filter "^${c//./\\.}/" > one.txt 2>&1 < /dev/null
+            code=$?
+            cat one.txt >> all.txt
+            [ $code -eq 0 ] || { echo "FACT bad $code $c"; grep -E "error: -|error:" one.txt | cut -c1-260 | sed 's/^/FACT /' | head -12; }
+          done < classes.txt
+          echo "FACT passed $(grep -c "' passed (" all.txt) failed $(grep -c "' failed (" all.txt) skipped $(grep -c "' skipped (" all.txt)"
+          grep -q " passed (" all.txt && ! grep -q " failed (" all.txt || exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.side }}
+          path: |
+            all.txt
+            build.txt
