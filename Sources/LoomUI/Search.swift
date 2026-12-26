@@ -1,4 +1,3 @@
-import CoreText
 import Foundation
 import LoomCore
 
@@ -84,7 +83,7 @@ open class LoomSearchFieldBase: LoomSearchEditor {
         layoutParts(animated: false)
     }
 
-    static func drawPlaceholder(_ line: CTLine, string: String, font: LoomFont, color: CGColor, raster: LoomSearchPlaceholderRasterPlan, scale: CGFloat) -> CGImage? {
+    static func drawPlaceholder(_ line: LoomShapedLine, string: String, font: LoomFont, color: CGColor, raster: LoomSearchPlaceholderRasterPlan, scale: CGFloat) -> CGImage? {
         guard let pixels = raster.pixelSize(scale: scale),
               let ctx = LoomRasterSpace.context(width: pixels.width, height: pixels.height) else { return nil }
         ctx.drawPlaceholder(line, at: raster.textOrigin, height: pixels.height, scale: scale)
