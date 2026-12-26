@@ -2,8 +2,8 @@ import sys, os, subprocess as sp, time, re, statistics as stats
 from pathlib import Path
 print("cores",os.cpu_count(),flush=True)
 f=Path("Sources/LoomSpelling/SpellingCheck.swift")
-after=f.read_bytes()
-before=sp.check_output(["git","show","HEAD~6:"+f.as_posix()])
+after=f.read_text().encode()
+before=sp.check_output(["git","show","HEAD~7:"+f.as_posix()])
 assert before!=after
 Path("Package.swift").write_text("""// swift-tools-version:5.9
 import PackageDescription
@@ -35,7 +35,7 @@ for version,data in [('before',before),('after',after)]:
         assert 'LoomSpelling' in log
         wall.append(sec)
     for i in range(7 if sys.argv[1]=='debug' else 0):
-        sec,log=run('swiftc','-frontend','-typecheck','-debug-time-function-bodies',*map(str,sorted(f.parent.glob('*.swift'))))
+        sec,log=run('swiftc','-typecheck','-Xfrontend','-debug-time-function-bodies',*map(str,sorted(f.parent.glob('*.swift'))))
         ms=float(re.search(r'([\d.]+)ms[^\n]*extension.splits\(',log)[1])
         if i: body.append(ms)
     for label,a in [('build',wall),('splits',body)]:
