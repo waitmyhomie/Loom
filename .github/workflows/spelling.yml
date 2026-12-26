@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 5
+          fetch-depth: 6
       - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
         with:
           swift-version: swift-6.4.4-release
@@ -25,4 +25,5 @@ jobs:
           else
             lscpu; free -m
           fi
-          python timing.py
+          python timing.py debug
+          python timing.py release
