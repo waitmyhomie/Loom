@@ -1,4 +1,5 @@
 import argparse
+from collections import Counter
 import concurrent.futures
 import json
 from pathlib import Path
@@ -93,10 +94,14 @@ def setup_for(case, base, names):
 
 
 def steps(rows):
+    selectors = Counter(key for row in rows if row.get("visible")
+                        for key in {row.get("id"), row["path"]})
     for row in rows:
         if row["disabled"] or row.get("duplicate") or not row.get("visible"):
             continue
         key = row.get("id") or row["path"]
+        if selectors[key] > 1 and selectors[row["path"]] == 1:
+            key = row["path"]
         actions = row["actions"]
         if "toggle" in actions:
             yield row, {"toggle": key}
@@ -155,8 +160,8 @@ def check(job, options, host, attempted):
                 while True:
                     current = {}
                     for row, step in steps(session.rows):
-                        verb = next(iter(step))
-                        key = row.get("id") or row["path"]
+                        verb, argument = next(iter(step.items()))
+                        key = argument[0] if isinstance(argument, list) else argument
                         target = (verb, key)
                         if target not in attempted:
                             current[target] = row, step
