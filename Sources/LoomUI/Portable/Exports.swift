@@ -1,4 +1,3 @@
-#if LOOM_PORTABLE
 @_exported import LoomGeometry
 @_exported import enum LoomCore.ScrollDirection
 @_exported import struct LoomCore.ScrollPosition
@@ -19,4 +18,3 @@
 @_exported import struct LoomCore.LoomTimeValue
 @_exported import struct LoomCore.LoomHSV
 @_exported import enum LoomCore.LoomWallpaperGradient
-#endif

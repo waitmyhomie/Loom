@@ -1,17 +1,6 @@
 import Foundation
 import LoomCore
 @_exported import LoomCoreAnimationCA
-@_exported import LoomGeometry
-@_exported import protocol LoomCore.LoomFocusTarget
-@_exported import protocol LoomCore.LoomHost
-@_exported import protocol LoomCore.LoomHostLayer
-@_exported import protocol LoomCore.LoomHostWindow
-@_exported import enum LoomCore.LoomCardFlipCurve
-@_exported import enum LoomCore.LoomEventKind
-@_exported import enum LoomCore.LoomFieldCommand
-@_exported import struct LoomCore.LoomEventPhase
-@_exported import protocol LoomCore.LoomInputEvent
-@_exported import struct LoomCore.LoomModifierFlags
 
 final class LoomRendererHost {
     weak var view: LoomHost?

@@ -118,7 +118,7 @@ package final class LoomKeyEntryAccessibility: NSAccessibilityElement {
     package override func accessibilityPerformConfirm() -> Bool { target?.confirm() ?? false }
 }
 
-package final class LoomTimePickerAccessibility: NSAccessibilityElement {
+package class LoomFieldGroupAccessibility: NSAccessibilityElement {
     package weak var target: LoomFieldGroupTarget?
 
     package init(_ target: LoomFieldGroupTarget) {
@@ -127,31 +127,19 @@ package final class LoomTimePickerAccessibility: NSAccessibilityElement {
     }
 
     package override func isAccessibilityElement() -> Bool { true }
+    package override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    package override func accessibilityLabel() -> String? { target?.spokenLabel }
+    package override func accessibilityValue() -> Any? { target?.spokenValue }
+    package override func accessibilityChildren() -> [Any]? { target?.spokenFields }
+    package override func accessibilityFrame() -> NSRect { target?.screenFrame ?? .zero }
+    package override func accessibilityParent() -> Any? { target?.fieldHost }
+}
+
+package final class LoomTimePickerAccessibility: LoomFieldGroupAccessibility {
     package override func isAccessibilityEnabled() -> Bool { target?.isEnabled ?? false }
-    package override func accessibilityRole() -> NSAccessibility.Role? { .group }
-    package override func accessibilityLabel() -> String? { target?.spokenLabel }
-    package override func accessibilityValue() -> Any? { target?.spokenValue }
-    package override func accessibilityChildren() -> [Any]? { target?.spokenFields }
-    package override func accessibilityFrame() -> NSRect { target?.screenFrame ?? .zero }
-    package override func accessibilityParent() -> Any? { target?.fieldHost }
 }
 
-package final class LoomCodeFieldAccessibility: NSAccessibilityElement {
-    package weak var target: LoomFieldGroupTarget?
-
-    package init(_ target: LoomFieldGroupTarget) {
-        self.target = target
-        super.init()
-    }
-
-    package override func isAccessibilityElement() -> Bool { true }
-    package override func accessibilityRole() -> NSAccessibility.Role? { .group }
-    package override func accessibilityLabel() -> String? { target?.spokenLabel }
-    package override func accessibilityValue() -> Any? { target?.spokenValue }
-    package override func accessibilityChildren() -> [Any]? { target?.spokenFields }
-    package override func accessibilityFrame() -> NSRect { target?.screenFrame ?? .zero }
-    package override func accessibilityParent() -> Any? { target?.fieldHost }
-}
+package final class LoomCodeFieldAccessibility: LoomFieldGroupAccessibility {}
 
 package class LoomFieldPartElement: NSAccessibilityElement {
     package weak var target: LoomFieldPartTarget?

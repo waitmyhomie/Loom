@@ -40,12 +40,18 @@ public struct HostedText {
         let id: String
         let payload: Value
         let cursor: String
+        let label: String
         let isArea: Bool
         let frames: [CGRect]
     }
 
     func action(at p: CGPoint) -> (index: Int, frame: CGRect)? {
         LoomTextActionRules.firstHit(in: actions, isArea: \.isArea) { _, action in action.frames.first { $0.contains(p) } }
+    }
+
+    func hit(_ index: Int, in e: Element, frame: CGRect) -> LoomTextActionHit {
+        let action = actions[index], origin = origin(in: e)
+        return LoomTextActionHit(element: e, index: index, id: action.id, payload: action.payload, cursor: action.cursor, frame: frame.offsetBy(dx: origin.x, dy: origin.y))
     }
 
     let generation: UInt64
@@ -199,10 +205,12 @@ extension HostedText {
             return (layout.string.substring(with: link.range), link.target, range, layout.frames(of: link.range))
         }
         actions = layout.actions.map { action in
+            let (isArea, frames): (Bool, [CGRect])
             switch action.area {
-            case let .rect(frame): return Action(id: action.id, payload: action.payload, cursor: action.cursor, isArea: true, frames: [frame])
-            case let .range(range): return Action(id: action.id, payload: action.payload, cursor: action.cursor, isArea: false, frames: layout.frames(of: range))
+            case let .rect(frame): (isArea, frames) = (true, [frame])
+            case let .range(range): (isArea, frames) = (false, layout.frames(of: range))
             }
+            return Action(id: action.id, payload: action.payload, cursor: action.cursor, label: action.spokenLabel(in: layout.string), isArea: isArea, frames: frames)
         }
         spoilers = layout.spoilers.map(\.rect)
         spoilerInk = layout.spoilerColor.flatMap(Ink.init)

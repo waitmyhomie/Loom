@@ -4785,6 +4785,15 @@ final class DesktopStageTests: XCTestCase {
         screen.up(time, button: 1, clicks: 1, modifiers: 0)
         screen.move(far, held: false)
         XCTAssertEqual(heard, ["enter time 90", "tap time 90", "menu time 90", "exit time 90"])
+        heard = []
+        let spoken = stage.screen.accessNodes().filter { $0.element.kind == .text }
+        XCTAssertEqual(spoken.map(\.label), ["at 1:30 stop", "1:30"])
+        XCTAssertEqual(spoken.map(\.role), [.text, .link])
+        XCTAssertEqual(spoken.map { [$0.frame.contains(time), $0.frame.contains(far)] }, [[true, true], [true, false]])
+        try perform(.press, on: "1:30")
+        try perform(.menu, on: "1:30")
+        try perform(.press, on: "at 1:30 stop")
+        XCTAssertEqual(heard, ["tap time 90", "menu time 90"])
         XCTAssertEqual(view.snapshotPicture(in: CGRect(x: 0, y: 0, width: 20, height: 10))?.width, 20)
         XCTAssertEqual(view.renderedImage(ofElement: "text", scale: 2)?.frame, place)
     }
@@ -6016,6 +6025,35 @@ final class DesktopStageTests: XCTestCase {
         defer { Desktop.drawsFrames = drew }
         Desktop.drawsFrames = false
         XCTAssertNil(first())
+    }
+
+    func testTheClearButtonOfASearchFieldIsSpoken() throws {
+        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
+        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30), style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: .black))
+        let chrome = "state shown = true\non searchChrome(value, animated) { }\nHStack(spacing: 0) { Media(\"search.editor\").fillWidth().height(30); if shown { Rect().frame(width: 20, height: 20).accessibility(role: \"none\").id(\"search-clear\") } }"
+        let presentation = field.makeLoomPresentation(document: try LoomCompiler.compile(chrome))
+        presentation.frame = CGRect(x: 40, y: 20, width: 200, height: 30)
+        try show(presentation)
+        func clear() -> Access.Node? { stage.screen.accessNodes().first { $0.label == "Clear" } }
+        field.focus()
+        field.setString("ab")
+        settle()
+        XCTAssertNil(clear())
+        field.clearAccessibilityLabel = "Clear"
+        XCTAssertEqual(clear()?.role, .button)
+        XCTAssertEqual(clear()?.frame, CGRect(x: 220, y: 25, width: 20, height: 20))
+        XCTAssertEqual(stage.screen.accessNodes().filter { $0.text != nil }.map(\.value), ["ab"])
+        presentation.runtime.set("shown", .bool(false))
+        settle()
+        XCTAssertNil(clear())
+        presentation.runtime.set("shown", .bool(true))
+        settle()
+        for state in [LoomSearchField.State.focus, .none] {
+            try perform(.press, on: "Clear")
+            settle()
+            XCTAssertTrue(field.query.isEmpty && field.state == state)
+        }
+        XCTAssertNil(clear())
     }
 
     func testTheCommandKeysOfASearchFieldReachItsApp() throws {

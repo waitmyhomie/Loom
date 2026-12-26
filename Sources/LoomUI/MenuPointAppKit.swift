@@ -17,7 +17,7 @@ extension LoomView: @MainActor LoomMenuPointHost {
         guard LoomMenuPointHostPolicy.canOpenAutomationMenu(
             isVisible: automationVisible(element),
             hasTarget: {
-                resolvedTarget = menuTarget(element)
+                resolvedTarget = element.menuOwner
                 return resolvedTarget != nil
             }()
         ), let target = resolvedTarget else { return false }

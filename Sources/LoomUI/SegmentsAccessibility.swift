@@ -19,7 +19,7 @@ extension SegmentsLayer {
 
 extension LoomView {
     func openSegmentMenu(_ element: Element, index: Int) -> Bool {
-        guard let target = menuTarget(element), window != nil, let layer = element.renderObject as? SegmentsLayer else { return false }
+        guard let target = element.menuOwner, window != nil, let layer = element.renderObject as? SegmentsLayer else { return false }
         let slots = layer.slotFrames
         guard slots.indices.contains(index) else { return false }
         let center = content.convert(CGPoint(x: slots[index].midX, y: slots[index].midY), from: layer)

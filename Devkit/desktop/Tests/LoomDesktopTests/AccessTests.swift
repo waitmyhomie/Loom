@@ -63,6 +63,30 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(nodes.map(\.on), [true, true, true, nil, nil, nil])
     }
 
+    func testAPartOffersTheMenuAroundIt() throws {
+        let screen = try open("""
+        state off = false
+        state name = ""
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Text("Song").frame(height: 20)
+                Button { Text("Play") }.frame(height: 20).onTap { emit("play") }.onMenu { emit("own") }.disabled(off)
+                Segments(titles: ["A", "B"], selected: 0).frame(width: 100, height: 20)
+                TextField("Name", text: $name).frame(height: 20)
+            }.frame(width: 200, height: 100).onMenu { emit("row", x, y) }
+            Text("Outside")
+        }
+        """)
+        func offering() -> [String] { screen.accessNodes().filter { $0.allowed.contains(.menu) }.map(\.label) }
+        XCTAssertEqual(offering(), ["Song", "Play", "A", "B"])
+        for label in offering() { try perform(screen, label, .menu) }
+        XCTAssertEqual(events, ["row 100 50", "own", "row 76.5 60", "row 123.5 60"])
+        screen.runtime.set("off", .bool(true))
+        screen.frame(size, scale: 1, time: 0)
+        try perform(screen, "Play", .menu)
+        XCTAssertEqual(events.last, "row 100 50")
+    }
+
     func testAKeyEntryIsDescribedByItsGivenValue() throws {
         let screen = try open("""
         state name = "Ann"

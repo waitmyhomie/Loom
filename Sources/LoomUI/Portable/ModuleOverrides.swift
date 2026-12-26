@@ -107,13 +107,7 @@ extension LoomScreenResolver {
                 try $0.document(id: "modules:" + id, source: Data(served.text.utf8), prelude: prelude, trust: trust, refusesSensitive: refusesSensitive,
                                 libraries: libraries.libraries, sourceID: served.url.path, modules: modules, compile: compile)
             } ?? compile(modules)
-            if let problem = libraries.violation(candidate, trust: trust) {
-                return (bundled, .rejectedOverride(url, problem))
-            }
-            if let problem = LoomScreenResolver.contractViolation(candidate, against: bundled) {
-                return (bundled, .rejectedOverride(url, problem))
-            }
-            return (candidate, .override(url))
+            return accepted(candidate, from: url, over: bundled)
         } catch {
             return (bundled, .rejectedOverride(url, "\(error)"))
         }

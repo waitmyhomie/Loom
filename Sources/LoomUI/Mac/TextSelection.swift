@@ -382,7 +382,7 @@ extension LoomView {
     }
 
     func textActionCursorName(at p: CGPoint) -> String? {
-        guard let name = textActionHit(at: p)?.action.cursor else { return nil }
+        guard let name = textActionHit(at: p)?.cursor else { return nil }
         return LoomHostCursor.named(name) == nil ? LoomPointerShape.hand : name
     }
 

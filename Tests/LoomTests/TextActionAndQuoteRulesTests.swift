@@ -17,12 +17,13 @@ final class TextActionAndQuoteRulesTests: XCTestCase {
         XCTAssertEqual(found.action, 9)
         XCTAssertNil(LoomTextActionRules.handler(of: other))
 
-        XCTAssertTrue(LoomTextActionRules.isSameHit(element: leaf, index: 1, id: "open", other: (leaf, 1, "open")))
-        XCTAssertFalse(LoomTextActionRules.isSameHit(element: leaf, index: 1, id: "open", other: (leaf, 2, "open")))
-        XCTAssertFalse(LoomTextActionRules.isSameHit(element: leaf, index: 1, id: "open", other: (leaf, 1, "copy")))
-        XCTAssertFalse(LoomTextActionRules.isSameHit(element: leaf, index: 1, id: "open", other: (other, 1, "open")))
-        XCTAssertFalse(LoomTextActionRules.isSameHit(element: nil, index: 1, id: "open", other: (nil, 1, "open")))
-        XCTAssertFalse(LoomTextActionRules.isSameHit(element: leaf, index: 1, id: "open", other: nil))
+        var hit = LoomTextActionHit(element: leaf, index: 1, id: "open")
+        XCTAssertTrue(hit.isSame(as: LoomTextActionHit(element: leaf, index: 1, id: "open")))
+        for changed in [LoomTextActionHit(element: leaf, index: 2, id: "open"), LoomTextActionHit(element: leaf, index: 1, id: "copy"), LoomTextActionHit(element: other, index: 1, id: "open"), nil] {
+            XCTAssertFalse(hit.isSame(as: changed))
+        }
+        hit.element = nil
+        XCTAssertFalse(hit.isSame(as: hit))
     }
 
     func testTextActionFirstHitPrefersAreasAndHoverTransitions() throws {

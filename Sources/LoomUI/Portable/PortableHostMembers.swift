@@ -29,6 +29,11 @@ public struct LoomHostAccessibility {
     public func isWithheld(readsSensitive: Bool) -> Bool { LoomAccessibilityRole.isWithheld(role, readsSensitive: readsSensitive) }
 }
 
+@_spi(LoomDesktop) public final class LoomSpokenPart {
+    public let read: () -> LoomHostAccessibility
+    init(read: @escaping () -> LoomHostAccessibility) { self.read = read }
+}
+
 func inPaintOrder<Item>(_ items: [Item], _ depth: (Item) -> CGFloat) -> [Item] {
     guard items.contains(where: { depth($0) != 0 }) else { return items }
     return items.enumerated().sorted { (depth($0.element), $0.offset) < (depth($1.element), $1.offset) }.map(\.element)

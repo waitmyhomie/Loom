@@ -17,7 +17,7 @@ extension Screen: LoomSurfaceControls {
     }
 
     public func openMenu(of element: Element, at local: CGPoint?) -> Bool {
-        guard let target = sequence(first: element, next: { $0.parent }).first(where: Screen.opensMenu),
+        guard let target = element.menuOwner,
               let action = target.style.onMenu else { return false }
         let point = window(element).apply(local ?? CGPoint(x: element.frame.width / 2, y: element.frame.height / 2))
         showMenu(target, action, inside(point, of: target) ?? .zero, point)

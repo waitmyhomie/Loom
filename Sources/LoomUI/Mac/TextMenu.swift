@@ -16,9 +16,9 @@ extension LoomView {
     }
 
     func contextMenuElement(at point: CGPoint) -> Element? {
-        guard let found = hitTextInteraction(at: point, matching: { self.opensMenu($0) || (self.textMenu != nil && self.textMenuKind($0) != nil) },
-                                             whenOccluded: opensMenu)?.0 else { return nil }
-        if opensMenu(found), found.style.yieldsToControls, controlAbove(found, at: point, scrollOnly: false) { return nil }
+        guard let found = hitTextInteraction(at: point, matching: { $0.opensMenu || (self.textMenu != nil && self.textMenuKind($0) != nil) },
+                                             whenOccluded: \.opensMenu)?.0 else { return nil }
+        if found.opensMenu, found.style.yieldsToControls, controlAbove(found, at: point, scrollOnly: false) { return nil }
         return found
     }
 

@@ -128,10 +128,13 @@ final class PortableHostPartsTests: XCTestCase {
         XCTAssertNil(sections.content(at: 5))
     }
 
-    func testTheSearchFieldReportsTextFocusAndCancel() throws {
+    private func searchField(_ color: LoomColor = .clear) throws -> LoomSearchField {
         let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .clear, placeholderColor: .clear))
+        return LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30), style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: color, placeholderColor: color))
+    }
+
+    func testTheSearchFieldReportsTextFocusAndCancel() throws {
+        let field = try searchField()
         let document = try LoomCompiler.compile("state chrome = null\non searchChrome(value, animated) { chrome = value }\non searchResize(animated) { }\non searchPointerDown(x, y) { }\non searchPointerUp(x, y) { }\nMedia(\"search.editor\").fillWidth().fillHeight().id(\"editor\")")
         var states: [LoomSearchField.State] = [], texts: [String] = [], responders: [Bool] = []
         field.onState = { state, _, _ in states.append(state) }
@@ -150,17 +153,44 @@ final class PortableHostPartsTests: XCTestCase {
         XCTAssertEqual(texts, ["two words"])
         XCTAssertEqual(field.query, "two words")
         XCTAssertEqual(field.snapshot.query, "two words")
+        let editor = try XCTUnwrap((field.textInput as? LoomViewInput)?.view)
         field.cancel(false)
         XCTAssertEqual(states, [.focus, .none])
+        XCTAssertEqual(texts, ["two words"])
+        XCTAssertEqual(editor.runtime.value(of: "query"), .string(""))
         XCTAssertTrue(field.isEmpty && !field.isResponder)
     }
 
+    func testTheSearchFieldRefusesABlankTypedIntoAnEmptyField() throws {
+        for allowed in [nil, false, true] {
+            let field = try searchField()
+            if let allowed { field.installEditorPolicy(try LoomCompiler.compile("state allowsReplacement = false\non searchValidateReplacement(start, blank, newline, empty) { allowsReplacement = \(allowed) || !blank }\nRect()")) }
+            let view = field.makeLoomPresentation(document: try LoomCompiler.compile("state chrome = null\non searchChrome(value, animated) { chrome = value }\nMedia(\"search.editor\").fillWidth().fillHeight()"))
+            window.root.addSubview(view)
+            var texts: [String] = []
+            field.onText = { texts.append($0) }
+            let editor = try XCTUnwrap((field.textInput as? LoomViewInput)?.view)
+            func type(_ text: String) {
+                editor.runtime.set("query", .string(text))
+                editor.updateNow()
+            }
+            type(" ")
+            XCTAssertEqual(field.query, "")
+            XCTAssertEqual(editor.runtime.value(of: "query"), .string(allowed == true ? " " : ""))
+            XCTAssertEqual(texts, [])
+            type("a")
+            type("a ")
+            XCTAssertEqual(editor.runtime.value(of: "query"), .string("a "))
+            XCTAssertEqual(texts, ["a"])
+            view.removeFromSuperview()
+        }
+    }
+
     func testTheSearchFieldTakesItsTextsFromTheViewThatShowsIt() throws {
-        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB)), before = uiLocalizationFunc
+        let before = uiLocalizationFunc
         defer { uiLocalizationFunc = before }
         uiLocalizationFunc = { "app " + $0 }
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .clear, placeholderColor: .clear))
+        let field = try searchField()
         let presentation = field.makeLoomPresentation(document: try LoomCompiler.compile("on searchChrome(value, animated) { }\nMedia(\"search.editor\").fillWidth().fillHeight()"))
         window.root.addSubview(presentation)
         presentation.updateNow()
@@ -171,9 +201,7 @@ final class PortableHostPartsTests: XCTestCase {
     }
 
     func testAClickAnywhereInTheSearchFieldStartsTheSearch() throws {
-        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .clear, placeholderColor: .clear))
+        let field = try searchField()
         let document = try LoomCompiler.compile("state chrome = null\non searchChrome(value, animated) { chrome = value }\non searchResize(animated) { }\non searchPointerDown(x, y) { emit(\"searchFocus\") }\non searchPointerUp(x, y) { }\nMedia(\"search.editor\").frame(width: 100, height: 20).margin(20).id(\"editor\")")
         var states: [LoomSearchField.State] = [], responders: [Bool] = []
         field.onState = { state, _, _ in states.append(state) }
@@ -194,9 +222,7 @@ final class PortableHostPartsTests: XCTestCase {
         let before = LoomPictureBackends.current
         LoomPictureBackends.current = SearchTextBackend()
         defer { LoomPictureBackends.current = before }
-        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: .black))
+        let field = try searchField(.black)
         field.isLeftOriented = false
         let document = try LoomCompiler.compile("state chrome = null\non searchChrome(value, animated) { chrome = value }\non searchResize(animated) { }\non searchPointerDown(x, y) { }\non searchPointerUp(x, y) { }\nMedia(\"search.editor\").fillWidth().fillHeight().id(\"editor\")")
         let presentation = field.makeLoomPresentation(document: document)
@@ -233,9 +259,7 @@ final class PortableHostPartsTests: XCTestCase {
     }
 
     func testTheSearchFieldConsumesPrimaryPressesAndDrags() throws {
-        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .clear, placeholderColor: .clear))
+        let field = try searchField()
         let document = try LoomCompiler.compile("state chrome = null\nstate events = []\non searchChrome(value, animated) { chrome = value }\non searchResize(animated) { }\non searchPointerDown(x, y) { events = events + [[\"down\", x, y]] }\non searchPointerUp(x, y) { events = events + [[\"up\", x, y]] }\nMedia(\"search.editor\").fillWidth().fillHeight().id(\"editor\")")
         let presentation = field.makeLoomPresentation(document: document)
         presentation.frame = CGRect(x: 0, y: 0, width: 200, height: 30)
@@ -251,9 +275,7 @@ final class PortableHostPartsTests: XCTestCase {
     }
 
     func testTheSearchFieldReportsLeavingAWindowWhenItMovesToAnotherOne() throws {
-        let image = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 16), width: 2, height: 2, bytesPerRow: 8, space: LoomRasterSpace.sRGB))
-        let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30),
-                                    style: .init(background: .clear, searchImage: image, clearImage: image, placeholder: "Search", textColor: .clear, placeholderColor: .clear))
+        let field = try searchField()
         let document = try LoomCompiler.compile("state chrome = null\non searchChrome(value, animated) { chrome = value }\non searchResize(animated) { }\non searchPointerDown(x, y) { }\non searchPointerUp(x, y) { }\nMedia(\"search.editor\").fillWidth().fillHeight().id(\"editor\")")
         let presentation = field.makeLoomPresentation(document: document)
         presentation.frame = CGRect(x: 0, y: 0, width: 200, height: 30)

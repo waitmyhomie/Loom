@@ -380,7 +380,7 @@ extension Screen: LoomViewSurface {
     }
 
     public func textAction(at point: CGPoint) -> (id: String, payload: Value, frame: CGRect, cursor: String)? {
-        textActionHit(at: point).flatMap { hit in hit.element.map { (hit.action.id, hit.action.payload, view(hit.frame, of: $0), hit.action.cursor) } }
+        textActionHit(at: point).flatMap { hit in hit.element.map { (hit.id, hit.payload, view(hit.frame, of: $0), hit.cursor) } }
     }
 
     public func picture(in area: CGRect, scale: CGFloat) -> LoomPixelImage? {

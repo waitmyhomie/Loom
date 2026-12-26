@@ -21,7 +21,7 @@ extension LoomView: LoomAccessibilityHost {
         }
     }
 
-    func offersTextActions(_ e: Element) -> Bool { textBox(e)?.actions.isEmpty == false && textActionHandler(e) != nil }
+    func offersTextActions(_ e: Element) -> Bool { textBox(e)?.actions.isEmpty == false && LoomTextActionRules.handler(of: e) != nil }
 
     func styledText(_ e: Element) -> LoomAccessibilityText? {
         if let box = e.textLayout as? TextBox, box.key.host != nil { return (box.string, box.links) }

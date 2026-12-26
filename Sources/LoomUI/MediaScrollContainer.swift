@@ -1,10 +1,4 @@
 import LoomCore
-@_exported import enum LoomCore.ScrollDirection
-@_exported import struct LoomCore.ScrollPosition
-@_exported import enum LoomCore.TableSavingSide
-@_exported import struct LoomCore.TableScrollFocus
-@_exported import class LoomCore.TableScrollListener
-@_exported import enum LoomCore.TableScrollState
 
 extension LoomView: LoomGlideHosted {}
 

@@ -21,6 +21,15 @@ public struct LoomHostTextAction {
     public let cursor: String
     public let label: String?
 
+    @_spi(LoomDesktop) public func spokenLabel(in text: NSString) -> String {
+        if case let .range(range) = area { return label ?? text.substring(with: range) }
+        return label ?? ""
+    }
+
+    func hit(at index: Int, in element: Element, frame: CGRect) -> LoomTextActionHit {
+        LoomTextActionHit(element: element, index: index, id: id, payload: payload, cursor: cursor, frame: frame)
+    }
+
     public init(range: NSRange, id: String, payload: Value = .null, cursor: String = "pointingHand", label: String? = nil) {
         area = .range(range)
         self.id = id

@@ -2,10 +2,6 @@ import Foundation
 import LoomCore
 
 extension LoomView {
-    func opensMenu(_ e: Element) -> Bool { e.style.onMenu != nil && !e.style.disabled }
-
-    func menuTarget(_ e: Element) -> Element? { sequence(first: e, next: \.parent).first(where: opensMenu) }
-
     @discardableResult
     func openMenu(_ e: Element, event: LoomPlatformEvent) -> Bool {
         guard let action = e.style.onMenu, !(runtime.hasBusy && e.isInBusySubtree) else { return false }

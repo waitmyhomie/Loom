@@ -15,7 +15,7 @@ public final class DocumentPart {
 
     fileprivate static func parts(of nodes: [Access.Node]) -> [DocumentPart] {
         nodes.reduce(into: []) { parts, node in
-            if node.link != nil, node.part > 0, let text = parts.last, text.node.element === node.element { text.links.append(DocumentPart(node)) } else { parts.append(DocumentPart(node)) }
+            if node.role == .link, node.part > 0, let text = parts.last, text.node.element === node.element { text.links.append(DocumentPart(node)) } else { parts.append(DocumentPart(node)) }
         }
     }
 
@@ -117,7 +117,7 @@ extension Screen {
             if let hosted = item as? LoomHostView { return (held[ObjectIdentifier(hosted)] ?? []).flatMap { $0.read() } }
             let owner = item as AnyObject
             guard depth < Self.deepestHost, !isSecret, seen.updateValue(owner, forKey: ObjectIdentifier(owner)) == nil,
-                  let read = LoomView.readHostAccessibility(item), !read.isWithheld(readsSensitive: readsSensitive) else { return [] }
+                  let read = (item as? LoomSpokenPart)?.read() ?? LoomView.readHostAccessibility(item), !read.isWithheld(readsSensitive: readsSensitive) else { return [] }
             let frame = (read.screenFrame.flatMap(windowFrame) ?? area).intersection(area)
             let row = read.isElement ? [node(read, owner: owner, frame: frame.isNull || frame.isEmpty ? .zero : frame)] : []
             return read.isSecure ? row : row + read.children.flatMap { nodes(of: $0, depth: depth + 1) }

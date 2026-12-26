@@ -73,11 +73,11 @@ final class MenuPointTests: XCTestCase {
         }
         try rightClick()
         XCTAssertEqual(slot(view, "log"), .list([.string("page")]))
-        XCTAssertFalse(view.menuTarget(row) === row)
+        XCTAssertFalse(row.menuOwner === row)
         view.runtime.set("off", .bool(false))
         view.updateNow()
         try rightClick()
         XCTAssertEqual(slot(view, "log"), .list([.string("page"), .string("row")]))
-        XCTAssertTrue(view.menuTarget(row) === row)
+        XCTAssertTrue(row.menuOwner === row)
     }
 }

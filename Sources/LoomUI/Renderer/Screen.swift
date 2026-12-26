@@ -63,8 +63,8 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     var awaitsFrame = false
     private weak var pressedSpoiler: Element?
     private var pressedLink: (Element, String)?
-    private var pressedTextAction: TextAction?
-    var hoveredTextAction: TextAction?
+    private var pressedTextAction: LoomTextActionHit?
+    var hoveredTextAction: LoomTextActionHit?
     let drops = LoomDropSession(LoomDropContents(kinds: DropKinds.files))
     private var pressStart = CGPoint.zero
     private(set) var pointerPress: LoomPointerPress?
@@ -922,7 +922,6 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         return e.kind == .colorPicker || e.kind == .timePicker || e.isInteractive
     }
 
-    public static func opensMenu(_ e: Element) -> Bool { e.style.onMenu != nil && !e.style.disabled }
 
     private static func keepsDoubleClick(_ e: Element) -> Bool {
         Field.takes(e) || [.segments, .stepSlider, .chart, .chartPreview, .chartLegend].contains(e.kind)
@@ -1035,9 +1034,9 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         let isConcealed = firstTextOrInteractive.map { e, local in
             !isBusy(e) && e.kind == .text && type.marks(e, at: local).contains { $0.spoiler && $0.shown == 0 }
         } == true
-        if let pointerCursor, !isConcealed { return (textActionHit(at: p)?.action.cursor ?? pointerCursor(p)).map(CursorName.kind) }
+        if let pointerCursor, !isConcealed { return (textActionHit(at: p)?.cursor ?? pointerCursor(p)).map(CursorName.kind) }
         let text = firstText.flatMap { isBusy($0.0) ? nil : $0 }
-        if let shape = LoomPointerShape.overText(isConcealed: isConcealed, action: textActionHit(at: p)?.action.cursor, isLink: text.map { link($0, at: $1) != nil } == true,
+        if let shape = LoomPointerShape.overText(isConcealed: isConcealed, action: textActionHit(at: p)?.cursor, isLink: text.map { link($0, at: $1) != nil } == true,
                                                  isSelectable: text.map { $0.style.selectable && type.selectable($0).covers($1) } == true) { return CursorName.kind(shape) }
         if let (e, local) = shaped, !isBusy(e) {
             name = LoomPointerShape.name(of: e, isOverStep: painter.track(e).stepRects.contains { $0.contains(local) }) ?? ""
@@ -1950,7 +1949,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             return
         }
         if let actionOnPress {
-            if clicks == 1, painter.selection?.range.isEmpty != false, let now = textActionHit(at: p), now.isSame(as: actionOnPress) { perform("tap", now) }
+            if clicks == 1, painter.selection?.range.isEmpty != false, let now = textActionHit(at: p), now.isSame(as: actionOnPress) { now.perform("tap", in: runtime, directInput: true) }
             return
         }
         if let (e, target) = linkOnPress {
@@ -2327,7 +2326,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         if painter.menu != nil || painter.hostMenu != nil { return nil }
         if let child = child(p) { return child.holdDelay(child.local(p)) }
         if !onLink(p), let e = hit(p, Self.interactive)?.element, let delay = LoomPointerPress.holdDelay(of: e) { return delay }
-        guard let e = hit(p, { Self.opensMenu($0) || Field.takes($0) && !KeyEntry.holds($0) && !$0.style.disabled })?.element, Self.opensMenu(e), !yields(e, at: p) else { return nil }
+        guard let e = hit(p, { $0.opensMenu || Field.takes($0) && !KeyEntry.holds($0) && !$0.style.disabled })?.element, e.opensMenu, !yields(e, at: p) else { return nil }
         return 0.5
     }
 
@@ -2351,19 +2350,19 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
                 hideTooltips()
                 return true
             }
-            perform("menu", hit)
+            hit.perform("menu", in: runtime)
             return true
         }
         let occluder = document.meta["textInteractionOccluder"]?.asString ?? ""
         var covered = false
         let found = hit(p) { e in
             covered = covered || !e.style.id.isEmpty && e.style.id == occluder
-            return Self.opensMenu(e) || Field.takes(e) && !KeyEntry.holds(e) && !e.style.disabled || !covered && offersCopy(e)
+            return e.opensMenu || Field.takes(e) && !KeyEntry.holds(e) && !e.style.disabled || !covered && offersCopy(e)
         }
         guard var (e, local) = found, !yields(e, at: p) else { return false }
-        if e.kind == .text, !Self.opensMenu(e) {
+        if e.kind == .text, !e.opensMenu {
             if openCopyMenu(e, local, p) { return true }
-            guard let owner = Self.chain(e).first(where: Self.opensMenu) else { return false }
+            guard let owner = e.menuOwner else { return false }
             (e, local) = (owner, inside(p, of: owner) ?? .zero)
         }
         if let action = e.style.onMenu { showMenu(e, action, local, p) } else { editMenu(e, p) }
@@ -2375,12 +2374,12 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         guard painter.menu == nil, painter.hostMenu == nil else { return }
         if let child = keyboardChild { return child.openFocusedMenu() }
         guard let e = painter.field?.element ?? painter.timeEntry?.element ?? focused, !isBusy(e) else { return }
-        if let field = painter.field, !KeyEntry.holds(e), !e.style.disabled, !Self.opensMenu(e) {
+        if let field = painter.field, !KeyEntry.holds(e), !e.style.disabled, !e.opensMenu {
             guard let caret = caret(field.session, field.edit.caret..<field.edit.caret), let p = placement.inverse?.apply(CGPoint(x: caret.minX, y: caret.maxY)) else { return }
             return editMenu(e, p, placing: false)
         }
         let p = layer(e).apply(CGPoint(x: e.layerFrame.width / 2, y: e.layerFrame.height / 2))
-        guard let owner = Self.chain(e).first(where: Self.opensMenu), let action = owner.style.onMenu, !isBusy(owner), !yields(owner, at: p),
+        guard let owner = e.menuOwner, let action = owner.style.onMenu, !isBusy(owner), !yields(owner, at: p),
               let local = inside(p, of: owner) else { return }
         showMenu(owner, action, local, p)
     }
@@ -4001,7 +4000,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         }
         if !nodes.contains(where: \.focused), let current {
             for e in sequence(first: current, next: \.parent) {
-                let own = nodes.indices.filter { nodes[$0].element === e && nodes[$0].link == nil && nodes[$0].part != Access.scrollPart }
+                let own = nodes.indices.filter { nodes[$0].element === e && nodes[$0].link == nil && nodes[$0].part < Access.actionPart }
                 guard let index = own.first(where: { nodes[$0].on == true }) ?? own.first else { continue }
                 nodes[index].focused = true
                 break
@@ -4038,6 +4037,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
                 if painter.scrollsTitles(e) { painter.strip(e).reveal(Int(node.part)) }
                 return reveal(e, segmentFrames(of: e).dropFirst(Int(node.part)).first)
             }
+            if let hit = node.textAction { return reveal(e, textActions(of: e).first { $0.hit.isSame(as: hit) }?.hit.frame) }
             let links = node.role == .link && node.part > 0 ? type.links(e).map(\.frame) : [], index = Int(node.part) - 1
             return reveal(e, links.indices.contains(index) ? links[index] : nil)
         }
@@ -4047,7 +4047,12 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             guard node.enabled, !s.disabled else { return }
             return open(e, link)
         }
-        guard !s.disabled || action == .named || (action == .press && s.onTap != nil) else { return }
+        if let hit = node.textAction {
+            guard action == .press || action == .menu, !s.disabled, let now = textActions(of: e).first(where: { $0.hit.isSame(as: hit) })?.hit else { return }
+            menuPoint = layer(e).apply(CGPoint(x: now.frame.midX, y: now.frame.midY))
+            return _ = now.perform(action == .press ? "tap" : "menu", in: runtime, directInput: action == .press)
+        }
+        guard !s.disabled || action == .named || action == .menu || (action == .press && s.onTap != nil) else { return }
         if e.kind == .timePicker { return adjust(e, Int(node.part) - 1, action, to: value) }
         if e.kind == .codeField { return action == .focus && node.part > 0 ? focus(e, cell: Int(node.part) - 1) : () }
         switch action {
@@ -4064,10 +4069,10 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             }
             activate(e, inside(middle, of: e) ?? .zero, middle, 0, flipping: e.kind == .toggle ? e : nil)
         case .menu:
-            guard let menu = s.onMenu,
-                  let area = e.kind == .segments ? segmentFrames(of: e).dropFirst(Int(node.part)).first : CGRect(origin: .zero, size: e.layerFrame.size) else { return }
-            let middle = layer(e).apply(CGPoint(x: area.midX, y: area.midY))
-            showMenu(e, menu, inside(middle, of: e) ?? .zero, middle)
+            guard node.allowed.contains(.menu), let owner = e.menuOwner, let menu = owner.style.onMenu,
+                  let area = e.kind == .segments ? segmentFrames(of: e).dropFirst(Int(node.part)).first : CGRect(origin: .zero, size: owner.layerFrame.size) else { return }
+            let middle = layer(e.kind == .segments ? e : owner).apply(CGPoint(x: area.midX, y: area.midY))
+            showMenu(owner, menu, inside(middle, of: owner) ?? .zero, middle)
         case .increment, .decrement:
             let up = action == .increment
             if let adjust = s.onAccessibilityAdjust { return runtime.perform(action: adjust, on: e, arguments: [.bool(up)], directInput: true) }

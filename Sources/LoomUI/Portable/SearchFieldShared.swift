@@ -165,6 +165,16 @@ public class LoomSearchField: LoomSearchFieldBase {
                               tokensWidth: tokensWidth, alignsLeft: isLeftOriented || model.showsText, bareInsets: baseBareInsets)
     }
 
+    func loomClearFrame(in view: LoomView) -> CGRect? {
+        guard let element = view.element(id: "search-clear"), !element.style.hidden else { return nil }
+        let frame = view.rect(of: element)
+        return frame.isEmpty ? nil : frame
+    }
+
+    func spokenChildren(_ defaults: () -> [Any]?, in presentation: LoomView) -> [Any] {
+        (defaults() ?? []) + (clearAccessibilityLabel == nil || loomClearFrame(in: presentation) == nil ? [] : [clearElement])
+    }
+
     func answerEditor(_ event: LoomSearchEditorEvent) {
         switch event.answer(model, responder: isResponder, policy: loomEditorPolicy) {
         case let .change(state, animated): change(state: state, animated: animated)

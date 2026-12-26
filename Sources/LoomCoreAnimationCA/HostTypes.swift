@@ -980,7 +980,7 @@ extension CGContext {
     }
 }
 
-package final class LoomSearchClearElement: NSAccessibilityElement {
+package class LoomSearchElement: NSAccessibilityElement {
     weak var field: LoomSearchEditor?
 
     init(field: LoomSearchEditor) {
@@ -988,10 +988,13 @@ package final class LoomSearchClearElement: NSAccessibilityElement {
         super.init()
     }
 
+    package override func isAccessibilityEnabled() -> Bool { field?.isEnabled == true }
+}
+
+package final class LoomSearchClearElement: LoomSearchElement {
     package override func accessibilityRole() -> NSAccessibility.Role? { .button }
     package override func accessibilityLabel() -> String? { field?.clearAccessibilityLabel }
     package override func accessibilityFrame() -> NSRect { field?.clearScreenFrame ?? .zero }
-    package override func isAccessibilityEnabled() -> Bool { field?.isEnabled == true }
     package override func accessibilityPerformPress() -> Bool {
         guard let field, field.isEnabled else { return false }
         field.requestCancel()
@@ -999,18 +1002,10 @@ package final class LoomSearchClearElement: NSAccessibilityElement {
     }
 }
 
-package final class LoomSearchAccessibility: NSAccessibilityElement {
-    weak var field: LoomSearchEditor?
-
-    init(field: LoomSearchEditor) {
-        self.field = field
-        super.init()
-    }
-
+package final class LoomSearchAccessibility: LoomSearchElement {
     package override func isAccessibilityElement() -> Bool { true }
     package override func accessibilityRole() -> NSAccessibility.Role? { .textField }
     package override func accessibilitySubrole() -> NSAccessibility.Subrole? { .searchField }
-    package override func isAccessibilityEnabled() -> Bool { field?.isEnabled == true }
     package override func accessibilityValue() -> Any? { field?.accessibleText }
     package override func accessibilityLabel() -> String? { field?.accessibleTitle }
     package override func accessibilityFrame() -> NSRect { field?.screenFrame ?? .zero }

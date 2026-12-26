@@ -795,24 +795,24 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
             syncFollowTracking()
             NotificationCenter.default.removeObserver(self, name: LoomMediaData.didChange, object: nil)
             if media != nil || !childDocuments.isEmpty { NotificationCenter.default.addObserver(self, selector: #selector(mediaDataChanged(_:)), name: LoomMediaData.didChange, object: nil) }
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            guard hasMedia, committed else { return }
-            nativeAppearSuppressed = true
-            renderer.detach(runtime.root)
-            update(force: true)
+            remountMedia(suppressingAppear: true)
         }
+    }
+
+    private func remountMedia(suppressingAppear: Bool = false) {
+        var hasMedia = false
+        runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
+        guard hasMedia, committed else { return }
+        if suppressingAppear { nativeAppearSuppressed = true }
+        renderer.detach(runtime.root)
+        update(force: true)
     }
 
     public var hostedLayers: LoomHostedLayerFactory? {
         get { renderer.hostedLayers }
         set {
             renderer.hostedLayers = newValue
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            guard hasMedia, committed else { return }
-            renderer.detach(runtime.root)
-            update(force: true)
+            remountMedia()
         }
     }
 
@@ -821,11 +821,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         set {
             renderer.hostedLayerFilter = newValue
             guard renderer.hostedLayers != nil else { return }
-            var hasMedia = false
-            runtime.root.forEachDescendant { if $0.kind == .media { hasMedia = true } }
-            guard hasMedia, committed else { return }
-            renderer.detach(runtime.root)
-            update(force: true)
+            remountMedia()
         }
     }
 
@@ -1020,12 +1016,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         focus(nil)
         pendingReveal = nil
         adoptTextActions(context)
-        installNativeKinds(context)
-        renderer.glassFactory = context.makeGlass
-        renderer.glassGroupFactory = context.makeGlassGroup
-        makeNative = context.makeNativeControl
-        previewNative = context.makeNativeControl != nil ? context.previewNativeControl : nil
-        textSystem.measureNativeControl = context.makeNativeControl != nil ? context.measureNativeControl : nil
+        installFactories(context)
         retired.cancelPendingAwaits()
         LoomVectorRender.carryPreparation(from: retired.document.vectors, to: document.vectors)
         runtime = LoomRuntime(document: document, environment: ContextEnvironment(context), initialState: LoomAccessibilityDisplay.seeded(state, for: document), lazy: context.virtualizesLists, libraries: context.libraries, trust: trust, maximumElements: context.maximumElements, profiler: context.profiler ?? retired.profiler, imageSizes: { [weak textSystem] name in textSystem?.naturalImageSize(name) })
@@ -1085,16 +1076,20 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         followFast.removeAll()
     }
 
-    private func refresh(context: LoomUIContext) {
-        let restored = focused.flatMap { holdsFirstResponder(for: $0) ? $0 : nil }
-        if let r = reorder, r.landing { landReorder(r, emit: true) } else { cancelReorder(revert: true) }
-        recycleNatives(keepingChildDocuments: true)
+    private func installFactories(_ context: LoomUIContext) {
         installNativeKinds(context)
         renderer.glassFactory = context.makeGlass
         renderer.glassGroupFactory = context.makeGlassGroup
         makeNative = context.makeNativeControl
         previewNative = context.makeNativeControl != nil ? context.previewNativeControl : nil
         textSystem.measureNativeControl = context.makeNativeControl != nil ? context.measureNativeControl : nil
+    }
+
+    private func refresh(context: LoomUIContext) {
+        let restored = focused.flatMap { holdsFirstResponder(for: $0) ? $0 : nil }
+        if let r = reorder, r.landing { landReorder(r, emit: true) } else { cancelReorder(revert: true) }
+        recycleNatives(keepingChildDocuments: true)
+        installFactories(context)
         adoptTextActions(context)
         let environment = ContextEnvironment(context)
         environment.textSystem = textSystem
@@ -3438,10 +3433,10 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     func frameInRoot(_ e: Element) -> CGRect { e.layoutFrameInRoot }
 
     func openMenuForAccessibility(_ e: Element) -> Bool {
-        guard let initialTarget = menuTarget(e), window != nil else { return false }
+        guard let initialTarget = e.menuOwner, window != nil else { return false }
         let target: Element
         if wantsAccessibilityRowProxy(e) {
-            guard prepareAccessibilityRowAction(e), let liveTarget = menuTarget(e) else { return false }
+            guard prepareAccessibilityRowAction(e), let liveTarget = e.menuOwner else { return false }
             target = liveTarget
         } else {
             target = initialTarget
@@ -3510,7 +3505,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     public func textAction(at point: CGPoint) -> (id: String, payload: Value, frame: CGRect, cursor: NSCursor)? {
         guard let hit = textActionHit(at: point), let e = hit.element else { return nil }
         let origin = rect(of: e).origin
-        return (hit.action.id, hit.action.payload, hit.rect.offsetBy(dx: origin.x, dy: origin.y), LoomHostCursor.named(hit.action.cursor) ?? .pointingHand)
+        return (hit.id, hit.payload, hit.frame.offsetBy(dx: origin.x, dy: origin.y), LoomHostCursor.named(hit.cursor) ?? .pointingHand)
     }
 
     private func resolvedCursor(at p: CGPoint) -> NSCursor? {
@@ -3911,8 +3906,8 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         let selecting = pressed.map { preservesSelection(on: $0) } != true && selectionMouseUp(event)
         if let pressedAction = pressedTextAction {
             pressedTextAction = nil
-            if event.clickCount == 1, !textSelection.hasSelection, let now = textActionHit(at: convert(event.locationInWindow, from: nil)), now.same(as: pressedAction) {
-                performTextAction("tap", now)
+            if event.clickCount == 1, !textSelection.hasSelection, let now = textActionHit(at: convert(event.locationInWindow, from: nil)), now.isSame(as: pressedAction) {
+                now.perform("tap", in: runtime)
             }
             return
         }
@@ -6008,12 +6003,12 @@ extension LoomView {
                openTextMenu(element, event: event, at: p) { return true }
             menuEvent = event
             defer { menuEvent = nil }
-            return performTextAction("menu", hit)
+            return hit.perform("menu", in: runtime)
         }
         guard let e = contextMenuElement(at: p) else { return false }
-        if opensMenu(e) { return openMenu(e, event: event) }
+        if e.opensMenu { return openMenu(e, event: event) }
         if openTextMenu(e, event: event, at: p) { return true }
-        guard let target = menuTarget(e) else { return false }
+        guard let target = e.menuOwner else { return false }
         return openMenu(target, event: event)
     }
 }

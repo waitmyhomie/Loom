@@ -73,6 +73,12 @@ final class LoomAccessibilityElement: NSAccessibilityElement {
     var hasRowProxyModel: Bool { rowProxyPolicyID != nil }
     private(set) var isVirtualRowProxy = false
 
+    func adopted(by view: LoomView, _ element: Element, parent: AnyObject) -> LoomAccessibilityElement {
+        (self.view, self.element) = (view, element)
+        if (accessibilityParent() as AnyObject?) !== parent { setAccessibilityParent(parent) }
+        return self
+    }
+
     func bindRowProxyModel(_ model: AnyObject, id: String, virtual: Bool) {
         rowProxyPolicyID = id
         rowProxyModel = model
@@ -201,7 +207,7 @@ final class LoomAccessibilityElement: NSAccessibilityElement {
     private var isActionlessGroupRowProxy: Bool {
         guard hasRowProxyModel, mountedRowProxy == true, let view, let element, element.style.accessibilityRole == "groupWithChildren" else { return false }
         return !view.isInteractive(element) && view.accessibilityPressAction(for: element) == nil
-            && view.menuTarget(element) == nil && view.singleLink(element) == nil
+            && element.menuOwner == nil && view.singleLink(element) == nil
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -326,7 +332,7 @@ final class LoomAccessibilityElement: NSAccessibilityElement {
         case #selector(accessibilityActionNames), #selector(accessibilityPerformAction(_:)):
             return scrollArea || exposesRowProxyActions
         case #selector(accessibilityPerformShowMenu):
-            return isActionlessGroupRowProxy || (link == nil && view.menuTarget(element) != nil)
+            return isActionlessGroupRowProxy || (link == nil && element.menuOwner != nil)
         case #selector(accessibilityPerformIncrement), #selector(accessibilityPerformDecrement):
             return link == nil && view.takesAccessibilityAdjust(element)
         case #selector(accessibilityPerformPress):
@@ -378,12 +384,9 @@ extension LoomView {
         guard let text = accessibilityTextLinks(e), !text.links.isEmpty, singleLink(e, in: text) == nil else { return actions.isEmpty ? nil : actions }
         let host = (e.textLayout as? TextBox)?.key.host
         return actions + text.links.map { link in
-            let ax = LoomAccessibilityElement()
-            ax.view = self
-            ax.element = e
+            let ax = LoomAccessibilityElement().adopted(by: self, e, parent: parent)
             ax.link = (text.string.substring(with: link.range), link.target, link.range)
             ax.hostLink = host
-            ax.setAccessibilityParent(parent)
             return ax
         }
     }
@@ -396,10 +399,7 @@ extension LoomView {
             return nil
         }
         if let held = row.focusedChild, held.element === focused { return held }
-        let ax = LoomAccessibilityElement()
-        ax.view = self
-        ax.element = focused
-        ax.setAccessibilityParent(row)
+        let ax = LoomAccessibilityElement().adopted(by: self, focused, parent: row)
         row.focusedChild = ax
         return ax
     }
@@ -527,11 +527,7 @@ extension LoomView {
                     let ax: LoomAccessibilityElement
                     if let cached = accessibilityElements[id], cached.element === e, cached.scrollArea { ax = cached } else { ax = LoomAccessibilityElement() }
                     ax.scrollArea = true
-                    ax.view = self
-                    ax.element = e
-                    live[id] = ax
-                    let accessibleParent: AnyObject = (parent as AnyObject?) ?? self
-                    if (ax.accessibilityParent() as AnyObject?) !== accessibleParent { ax.setAccessibilityParent(accessibleParent) }
+                    live[id] = ax.adopted(by: self, e, parent: parent ?? self)
                     ax.groupChildren = collect(e.children, parent: ax)
                     out.append(ax)
                 case let .item(role, holdsChildren):
@@ -557,13 +553,7 @@ extension LoomView {
                     } else {
                         ax = LoomAccessibilityElement()
                     }
-                    ax.view = self
-                    ax.element = e
-                    live[id] = ax
-                    let accessibleParent: AnyObject = (parent as AnyObject?) ?? self
-                    if (ax.accessibilityParent() as AnyObject?) !== accessibleParent {
-                        ax.setAccessibilityParent(accessibleParent)
-                    }
+                    live[id] = ax.adopted(by: self, e, parent: parent ?? self)
                     ax.prefix = ""
                     ax.groupChildren = holdsChildren && !ax.isVirtualRowProxy ? collect(e.children, parent: ax) : nil
                     if role != .staticText && role != .link && role != .group { controls.append(out.count) }

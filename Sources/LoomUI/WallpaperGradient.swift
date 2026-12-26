@@ -1,5 +1,4 @@
 import LoomCore
-@_exported import enum LoomCore.LoomWallpaperGradient
 
 extension LoomWallpaperLayer {
     func sourcePattern(_ name: String, source: LoomImageSource, size: CGSize, scale: CGFloat) -> CGImage? {

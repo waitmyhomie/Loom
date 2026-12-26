@@ -701,10 +701,7 @@ extension LoomView {
             if let cached = parent.tabChildren[id], cached.element === e {
                 ax = cached
             } else {
-                ax = LoomAccessibilityElement()
-                ax.view = self
-                ax.element = e
-                ax.setAccessibilityParent(parent)
+                ax = LoomAccessibilityElement().adopted(by: self, e, parent: parent)
             }
             live[id] = ax
             out.append(ax)

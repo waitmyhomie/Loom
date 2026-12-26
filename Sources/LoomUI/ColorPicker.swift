@@ -1,5 +1,4 @@
 import LoomCore
-@_exported import struct LoomCore.LoomHSV
 
 extension LoomHSV {
     public init?(hex: String) {
@@ -279,17 +278,8 @@ final class PlaneBitmap {
     let image: CGImage
 
     init?(_ size: CGSize, scale: CGFloat, space: CGColorSpace) {
-        let w = Int((size.width * scale).rounded(.up)), h = Int((size.height * scale).rounded(.up))
-        guard w > 0, h > 0, w <= 8192, h <= 8192, let ctx = LoomRasterSpace.context(width: w, height: h, space: space) else { return nil }
-        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-        ctx.scaleBy(x: scale, y: scale)
-        ctx.translateBy(x: 0, y: size.height)
-        ctx.scaleBy(x: 1, y: -1)
-        ColorPickerLayer.drawGradient(ctx, size)
-        guard let image = ctx.makeImage() else { return nil }
-        width = w
-        height = h
-        self.image = image
+        guard let image = ColorPickerLayer.render(size, scale: scale, space: space, ColorPickerLayer.drawGradient) else { return nil }
+        (self.image, width, height) = (image, image.width, image.height)
     }
 
     func dimmed(_ alpha: CGFloat, space: CGColorSpace) -> CGImage? {

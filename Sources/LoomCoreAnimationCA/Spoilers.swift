@@ -140,7 +140,7 @@ public enum SpoilerDust {
     }
 }
 
-public final class LoomShimmerCornerMask: LoomActionlessCALayer {
+public class LoomShimmerSharpLayer: LoomActionlessCALayer {
     public override init() {
         super.init()
         magnificationFilter = .nearest
@@ -154,19 +154,9 @@ public final class LoomShimmerCornerMask: LoomActionlessCALayer {
     public required init?(coder: NSCoder) { fatalError() }
 }
 
-public final class LoomShimmerOutsideLayer: LoomActionlessCALayer {
-    public override init() {
-        super.init()
-        magnificationFilter = .nearest
-        minificationFilter = .nearest
-    }
+public final class LoomShimmerCornerMask: LoomShimmerSharpLayer {}
 
-    public override init(layer: Any) {
-        super.init(layer: layer)
-    }
-
-    public required init?(coder: NSCoder) { fatalError() }
-}
+public final class LoomShimmerOutsideLayer: LoomShimmerSharpLayer {}
 
 public typealias LoomShimmerHostLayer = CALayer
 public typealias LoomShimmerAnimation = CAAnimation

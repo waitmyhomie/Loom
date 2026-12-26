@@ -75,6 +75,7 @@ public struct Access {
         var actions = LoomAccessibilityActions()
         var names: [String] { actions.names }
         public var link: String?
+        var textAction: LoomTextActionHit?
         var panel: AnyObject?
         var owner: AnyObject?
         var hostedID: UInt64?
@@ -119,7 +120,7 @@ public struct Access {
         }
     }
 
-    static let scrollPart = UInt32.max
+    static let scrollPart = UInt32.max, actionPart: UInt32 = 1 << 31
 
     let screen: Screen
     let type: Typesetter
@@ -205,6 +206,7 @@ public struct Access {
             node.actions = LoomAccessibilityActions(for: e, moves: screen.rowMoves(e), charts: screen.chartSteps(e))
             if hidesText { (node.value, node.range) = ("", nil) }
             add(&node)
+            if e.kind == .text, offersTextActions(e) { add(textActions(e)) }
             if node.link == nil, text?.links.isEmpty == false { add(links(e)) }
             guard LoomAccessibilityRole.exposesNestedChildren(named: s.accessibilityRole) else {
                 guard let focus, LoomFocusTraversal.speaks(focus, inside: e, readsSensitive: readsSensitive) else { return }
@@ -242,7 +244,7 @@ public struct Access {
     private func allowed(_ e: Element, link: Bool = false) -> Allowed {
         let s = e.style
         var allowed: Allowed = [.reveal]
-        if Screen.opensMenu(e) { allowed.insert(.menu) }
+        if Field.takes(e) ? e.opensMenu : e.menuOwner != nil { allowed.insert(.menu) }
         if e.kind == .searchField, !s.disabled, field?.element !== e { allowed.insert(.press) }
         if Field.takes(e) { return s.disabled ? allowed : allowed.union(Field.secret(e) ? .focus : [.focus, .edit]) }
         let pressable = Screen.interactive(e) && (![.chart, .chartPreview, .chartLegend].contains(e.kind) || s.onTap != nil)
@@ -299,6 +301,13 @@ public struct Access {
                      value: segment.groupValue, help: s.accessibilityHelp, enabled: !s.disabled, allowed: .reveal)] + buttons
     }
 
+    private func textActions(_ e: Element) -> [Node] {
+        screen.textActions(of: e).map { label, hit in
+            Node(element: e, screen: screen, part: Self.actionPart + UInt32(hit.index), role: .link, frame: place(e).bounds(hit.frame), label: label,
+                 enabled: !e.style.disabled, allowed: e.style.disabled ? .reveal : [.press, .menu, .reveal], textAction: hit)
+        }
+    }
+
     private func links(_ e: Element) -> [Node] {
         let pose = place(e), actions = allowed(e, link: true).intersection([.press, .reveal])
         return type.links(e).enumerated().map { index, link in
@@ -318,7 +327,7 @@ extension Access: LoomAccessibilityReader {
     public var hasAdjustables: Bool { screen.runtime.hasAdjustables }
     public func pressAction(for e: Element) -> Int32? { (screen.runtime.trust == .app ? e.style.onAccessibilityPress : nil) ?? e.style.onTap }
     public func isReadable(_ e: Element) -> Bool { embedded(e) != nil || shownRole(e) != nil }
-    public func offersTextActions(_ e: Element) -> Bool { false }
+    public func offersTextActions(_ e: Element) -> Bool { type.hosted(e)?.actions.isEmpty == false && LoomTextActionRules.handler(of: e) != nil }
     public func secretText(_ e: Element) -> String? { type.secret(e.style) }
     public func readsParts(of e: Element) -> Bool { !LoomAccessibilityRole.exposesNestedChildren(named: e.style.accessibilityRole) }
     public func shownChoice(_ e: Element) -> Bool { screen.painter.toggleChoice(e) ?? (e.style.value != 0) }

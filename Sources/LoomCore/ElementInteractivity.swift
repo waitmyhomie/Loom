@@ -10,6 +10,9 @@ public extension Element {
         return x * x + y * y <= radius * radius
     }
 
+    var opensMenu: Bool { style.onMenu != nil && !style.disabled }
+    var menuOwner: Element? { sequence(first: self, next: \.parent).first(where: \.opensMenu) }
+
     var isInteractive: Bool {
         if style.disabled && style.onTap == nil { return false }
         switch kind {
