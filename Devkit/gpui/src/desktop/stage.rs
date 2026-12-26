@@ -2,6 +2,7 @@ mod conic;
 mod cycle;
 mod damage;
 mod hidden;
+mod ink;
 mod layer;
 mod drawing;
 mod part;
@@ -277,6 +278,7 @@ struct OpenGroup {
 pub struct Stage {
     conics: conic::Cache,
     drawings: drawing::Drawings,
+    inks: ink::Inks,
     layers: soft::Layers,
     scale: f32,
     frame: Frame,
@@ -482,6 +484,7 @@ pub fn sweep(cx: &mut gpui::App, window: &mut Window) {
         s.conics.sweep(|data| retired.push(data));
         s.drawings.sweep(|data| retired.push(data));
         s.layers.sweep(|data| retired.push(data));
+        s.inks.sweep(|data| retired.push(data));
         for data in retired {
             if Arc::strong_count(&data) > 1 {
                 s.lingering.push(data);
@@ -1236,6 +1239,9 @@ pub fn loom_group_end(kind: u32, opacity: f32) -> bool {
         if is_done {
             s.groups.pop();
             s.clips.pop();
+        }
+        if group == Group::Mask && is_done && s.ink_mask(start) {
+            return true;
         }
         s.frame.items.push(Item { clip: bounds, shape: Shape::Group(group, bounds), curve: CornerCurve::Circular });
         let is_flat = match group {
