@@ -7,7 +7,7 @@ import LoomNavigation
 @testable import LoomUI
 import XCTest
 
-final class OpeningPressStageTests: DesktopStageTestCase {
+final class OpeningPressStageTests: OpenStageTestCase {
     private static let page = """
     ZStack(alignment: .topLeading) {
         Rect().frame(width: 60, height: 40).pressScale(0.9).tapOnPress().onTap { emit("open") }
@@ -19,8 +19,6 @@ final class OpeningPressStageTests: DesktopStageTestCase {
     VStack(spacing: 0) { for item, i in items { Rect().frame(width: 160, height: 28).onTap { emit("menuPick", i) }.id("menu.\\(i)") } }.frame(width: 160)
     """
     private let size = CGSize(width: 400, height: 400), beside = CGPoint(x: 380, y: 380), over = CGPoint(x: 320, y: 200)
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
     private var view: LoomView!
     private var menu: LoomMenuPresenter!
     private var opensMenu = true, isActive = true
@@ -34,10 +32,9 @@ final class OpeningPressStageTests: DesktopStageTestCase {
     override func tearDown() {
         for active in [true, false, true] { LoomPortableInput.shared.isActive = active }
         LoomMenuPresenter.closeAll()
-        Desktop.leaveStage()
-        Screen.isWindowActive = loom_host_active
-        (window, stage, view, menu) = (nil, nil, nil, nil)
         super.tearDown()
+        Screen.isWindowActive = loom_host_active
+        (view, menu) = (nil, nil)
     }
 
     private func draw() { frame(Float(size.width), Float(size.height), 1, LoomHostClock.now) }

@@ -6,9 +6,7 @@ import LoomCore
 @_spi(LoomDesktop) @testable import LoomUI
 import XCTest
 
-final class HostDustTests: DesktopStageTestCase {
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
+final class HostDustTests: OpenStageTestCase {
     private var page: LoomView!
     private let size = CGSize(width: 200, height: 100)
     private let dust = SpoilerDust.make()
@@ -20,11 +18,10 @@ final class HostDustTests: DesktopStageTestCase {
     }
 
     override func tearDown() {
-        Desktop.leaveStage()
+        super.tearDown()
         LoomDustLayer.drawsSpecks = nil
         LoomHostMotion.now = { LoomHostClock.now }
-        (page, window, stage) = (nil, nil, nil)
-        super.tearDown()
+        page = nil
     }
 
     private func cover(_ words: [CGRect]) {

@@ -6,9 +6,8 @@ import LoomCore
 @testable import LoomUI
 import XCTest
 
-final class RowMotionStageTests: DesktopStageTestCase {
+final class RowMotionStageTests: OpenStageTestCase {
     private let size = CGSize(width: 60, height: 160)
-    private var stage: DesktopStage!
     private var view: LoomView!
     private var start = 0.0
     private var hostStart = 0.0
@@ -17,11 +16,10 @@ final class RowMotionStageTests: DesktopStageTestCase {
     private var screen: Screen? { view.surface as? Screen }
 
     override func tearDown() {
-        Desktop.leaveStage()
+        super.tearDown()
         Desktop.draw = nil
         Desktop.ahead += 2
-        (view, stage) = (nil, nil)
-        super.tearDown()
+        view = nil
     }
 
     private func showList(_ source: String? = nil, documents: Bool = false) throws {

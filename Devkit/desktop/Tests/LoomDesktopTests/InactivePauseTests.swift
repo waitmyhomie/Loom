@@ -6,7 +6,7 @@ import LoomCore
 @testable import LoomUI
 import XCTest
 
-final class InactivePauseTests: DesktopStageTextTestCase {
+final class InactivePauseTests: OpenStageTestCase {
     private final class Frames: LoomRenderWindow {
         let id: UInt32 = 0, isOccluded = false
         var screen: Screen? { nil }
@@ -26,13 +26,12 @@ final class InactivePauseTests: DesktopStageTextTestCase {
 
     private let size = CGSize(width: 200, height: 160), frame = 1.0 / 60
     private let dot = "Rect().fill(\"#ff0000\").frame(width: 10, height: 10).keyframes(x: [0, 100], duration: 2, curve: \"linear\", repeat: true)"
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
     private let frames = Frames()
     private var start = 0.0, time = 0.0, asks = 0
 
     override func setUp() {
         super.setUp()
+        prepareDesktopText()
         HeldClock.catchUp()
         hold(Desktop.drawsFrames, true) { Desktop.drawsFrames = $0 }
         hold(GlassHost.capturing, false) { GlassHost.capturing = $0 }
@@ -41,10 +40,8 @@ final class InactivePauseTests: DesktopStageTextTestCase {
     }
 
     override func tearDown() {
-        Desktop.leaveStage()
-        HeldClock.letGo()
-        (window, stage) = (nil, nil)
         super.tearDown()
+        HeldClock.letGo()
     }
 
     private func show(_ source: String, layers: LoomHostedLayerFactory? = nil) throws -> LoomView {

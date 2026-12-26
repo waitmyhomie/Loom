@@ -113,23 +113,26 @@ class PictureTestCase: XCTestCase {
     }
 }
 
-class WindowStageTestCase: DesktopStageTestCase {
-    var size: CGSize { CGSize(width: 400, height: 300) }
-    var title: String { "Loom" }
+class OpenStageTestCase: DesktopStageTestCase {
     var window: LoomViewWindow!
     var stage: DesktopStage!
+
+    override func tearDown() {
+        Desktop.leaveStage()
+        (window, stage) = (nil, nil)
+        super.tearDown()
+    }
+}
+
+class WindowStageTestCase: OpenStageTestCase {
+    var size: CGSize { CGSize(width: 400, height: 300) }
+    var title: String { "Loom" }
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         window = LoomViewWindow(size: size)
         stage = try DesktopStage(window, title: title)
         stage.show()
-    }
-
-    override func tearDown() {
-        Desktop.leaveStage()
-        (window, stage) = (nil, nil)
-        super.tearDown()
     }
 
     func lift() {

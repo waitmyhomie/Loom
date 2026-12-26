@@ -7,28 +7,24 @@ import LoomNavigation
 @_spi(LoomTools) import LoomUI
 import XCTest
 
-final class TypedLetterTests: DesktopStageTextTestCase {
-    private let size = CGSize(width: 200, height: 200)
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
+final class TypedLetterTests: WindowStageTestCase {
+    override var size: CGSize { CGSize(width: 200, height: 200) }
+    override var title: String { "Chats" }
     private var view: LoomView!
     private var heard: [String] = []
     private var asks = 0
 
     override func setUpWithError() throws {
-        try super.setUpWithError()
+        prepareDesktopText()
         Screen.isWindowActive = { true }
-        window = LoomViewWindow(size: size)
-        stage = try DesktopStage(window, title: "Chats")
-        stage.show()
+        try super.setUpWithError()
         view = try page("state query = \"\"\nSearchField(text: $query).fillWidth().frame(height: 40).id(\"search\")", at: 0)
     }
 
     override func tearDown() {
-        Desktop.leaveStage()
-        Screen.isWindowActive = loom_host_active
-        (window, stage, view, heard) = (nil, nil, nil, [])
         super.tearDown()
+        Screen.isWindowActive = loom_host_active
+        (view, heard) = (nil, [])
     }
 
     private func page(_ source: String, at y: CGFloat) throws -> LoomView {

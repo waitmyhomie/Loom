@@ -6,7 +6,7 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class NativeControlStageTests: DesktopStageTextTestCase {
+final class NativeControlStageTests: OpenStageTestCase {
     private final class Input: LoomNativeTextInput, LoomHostProvider, LoomFocusProvider {
         let field = LoomHostView(frame: .zero)
         var nativeHost: LoomHost { field }
@@ -26,17 +26,11 @@ final class NativeControlStageTests: DesktopStageTextTestCase {
         SearchField("City", text: $city).frame(width: 200, height: 40).accessibilityLabel("City").id("city")
     }
     """
-    private var stage: DesktopStage!
 
     override func setUp() {
         super.setUp()
+        prepareDesktopText()
         hold(Desktop.drawsFrames, true) { Desktop.drawsFrames = $0 }
-    }
-
-    override func tearDown() {
-        Desktop.leaveStage()
-        stage = nil
-        super.tearDown()
     }
 
     private func context(_ theme: LoomTheme = .light, hosted input: Input?) -> LoomUIContext {

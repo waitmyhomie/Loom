@@ -7,20 +7,12 @@ import LoomCoreAnimation
 @testable import LoomUI
 import XCTest
 
-final class LayerStageTests: DesktopStageTestCase {
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
+final class LayerStageTests: OpenStageTestCase {
     private let size = CGSize(width: 400, height: 300)
 
     override func setUp() {
         super.setUp()
         HeldClock.catchUp()
-    }
-
-    override func tearDown() {
-        Desktop.leaveStage()
-        (window, stage) = (nil, nil)
-        super.tearDown()
     }
 
     private func show(_ view: LoomHostView) throws {

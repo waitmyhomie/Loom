@@ -6,7 +6,7 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class NativeContainerStageTests: DesktopStageTestCase {
+final class NativeContainerStageTests: OpenStageTestCase {
     private final class Library: LoomHostProvider {
         let nativeHost: LoomHost
         let hitPolicy = LoomNativeHitPolicy.none
@@ -21,7 +21,6 @@ final class NativeContainerStageTests: DesktopStageTestCase {
     }
 
     private let size = CGSize(width: 400, height: 300)
-    private var stage: DesktopStage!
 
     override func setUp() {
         super.setUp()
@@ -29,11 +28,9 @@ final class NativeContainerStageTests: DesktopStageTestCase {
     }
 
     override func tearDown() {
-        Desktop.leaveStage()
+        super.tearDown()
         HeldClock.letGo()
         LoomHostMotion.onNeedsFrame = nil
-        stage = nil
-        super.tearDown()
     }
 
     private func show(_ layer: SimpleLayer, _ media: String) throws -> LoomView {

@@ -6,16 +6,8 @@ import LoomNavigation
 @testable import LoomUI
 import XCTest
 
-final class SlotFadeStageTests: DesktopStageTestCase {
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
+final class SlotFadeStageTests: OpenStageTestCase {
     private let size = CGSize(width: 200, height: 200)
-
-    override func tearDown() {
-        Desktop.leaveStage()
-        (window, stage) = (nil, nil)
-        super.tearDown()
-    }
 
     private func document(_ source: String, _ size: CGSize) throws -> LoomView {
         LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(origin: .zero, size: size), trust: .app)
