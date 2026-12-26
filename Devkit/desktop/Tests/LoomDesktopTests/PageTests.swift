@@ -310,7 +310,7 @@ final class PageTests: DocumentsCase {
         """, options: ["--prelude", path("prelude")])
         XCTAssertEqual(page.actions.map { [$0["image"], $0["label"]] }, [[.string("icon.more"), .string("More")]])
         try tap("navigation.action.rightButton")
-        let level = try XCTUnwrap(Desktop.documents?.menu?.presenter.levels.first), panel = level.surface.panel, frame = panel.convert(panel.bounds, to: nil)
+        let level = try XCTUnwrap(Desktop.window.menu?.presenter.levels.first), panel = level.surface.panel, frame = panel.convert(panel.bounds, to: nil)
         let button = try place("navigation.action.rightButton")
         XCTAssertEqual(frame.minY, button.maxY, accuracy: 0.6)
         XCTAssertEqual(frame.maxX, button.maxX, accuracy: 0.6)

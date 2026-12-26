@@ -91,12 +91,16 @@ final class WebPane: LoomHostView, HostWebPane, PlacedPane, LoomFocusObserver {
 
 #if os(Linux)
 extension WebPane {
-    func offer(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void) {
+    private var opener: Screen? { Desktop.windows[windowID]?.stage.map { $0.embeddedScreens.first ?? $0.screen } }
+    var pasteTitle: String { LoomEditCommand.paste.title { opener?.localized($0) } }
+
+    func offer(_ options: [HostWebOption], over area: CGRect?, chosen: @escaping (Int?) -> Void) {
         let rows = options.enumerated().map { index, option in
             Value.record(["id": .int(index), "title": .string(option.title), "enabled": .bool(option.isEnabled), "header": .bool(option.isHeader), "checked": .bool(option.isChecked)])
         }
-        list = Desktop.windows[windowID]?.documents.flatMap { documents in
-            window.flatMap { _ in DocumentMenu.show(rows, from: documents.stage.screen, over: self, at: DocumentMenu.Place(covering: convert(area, to: nil)), DocumentMenu.Answers(picked: { chosen($0?.asInt) })) }
+        list = window.flatMap { window in
+            let area = area.map { convert($0, to: nil) } ?? CGRect(origin: window.mouseLocationOutsideOfEventStream, size: .zero)
+            return opener.flatMap { opener in Desktop.windows[windowID]?.perform { DocumentMenu.show(rows, from: opener, over: self, at: DocumentMenu.Place(covering: area), DocumentMenu.Answers(picked: { chosen($0?.asInt) })) } }
         }
         if list == nil { chosen(nil) }
     }
