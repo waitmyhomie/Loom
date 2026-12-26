@@ -42,6 +42,7 @@ public struct HostWebField: Equatable {
 
 public protocol HostWebPane: PlatformHost {
     var page: HostWebPage? { get set }
+    var pasteTitle: String { get }
     func offer(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void)
     func withdrawOptions()
     func pageOffersKey(_ name: String, modifiers: UInt32) -> Bool
@@ -60,6 +61,7 @@ public final class HostWebPage: LinuxWebPage {
     }
 
     private static let step = 40.0
+    private static let steps: [String: LinuxWebStage] = ["started": .started, "redirected": .redirected, "committed": .committed, "finished": .finished]
 
     public private(set) var picture: UInt32?
     public private(set) var cursor: UInt32 = 0
@@ -73,7 +75,7 @@ public final class HostWebPage: LinuxWebPage {
     private var lastCall = 0
     private var place: Place?
     private var scale = 1.0
-    private var heldButton: UInt32?
+    private var heldButton: UInt32?, pressed = CGRect.zero
     private var fillsScreen = false
     private lazy var keys = HostPageKeys { [weak self] in self?.pane?.pageOffersKey($0, modifiers: $1) ?? false }
 
@@ -119,6 +121,9 @@ public final class HostWebPage: LinuxWebPage {
             if field == nil { composed = "" }
             loom_host_redraw()
         case "options": offer(values)
+        case "paste":
+            let answer: (Any) -> Void = reply(values) { $0 }
+            show([HostWebOption(["title": pane?.pasteTitle ?? ""])], over: pressed) { answer($0 == nil ? false : Platform.current.pasteboard.string(forType: .string) ?? "") }
         case "copied": loom_host_copy(values["text"] as? String ?? "")
         case "answer": answer(values)
         case "fullscreen": fillsScreen = values["value"] as? Bool ?? false
@@ -132,16 +137,19 @@ public final class HostWebPage: LinuxWebPage {
 
     private func offer(_ values: [String: Any]) {
         let options = (values["entries"] as? [[String: Any]] ?? []).map(HostWebOption.init)
-        guard !options.isEmpty, let pane else {
-            pane?.withdrawOptions()
-            if !options.isEmpty { send("choose") }
-            return
-        }
+        guard !options.isEmpty else { pane?.withdrawOptions(); return }
         func side(_ name: String) -> Double { ((values[name] as? NSNumber)?.doubleValue ?? 0) / scale }
-        loom_webkit_hold(id, true)
-        pane.offer(options, over: CGRect(x: side("x"), y: side("y"), width: side("width"), height: side("height"))) { [weak self, id] index in
-            loom_webkit_hold(id, false)
+        show(options, over: CGRect(x: side("x"), y: side("y"), width: side("width"), height: side("height"))) { [weak self] index in
             self?.send("choose", index.map { ["index": $0] } ?? [:])
+        }
+    }
+
+    private func show(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void) {
+        guard let pane else { return chosen(nil) }
+        loom_webkit_hold(id, true)
+        pane.offer(options, over: area) { [id] index in
+            loom_webkit_hold(id, false)
+            chosen(index)
         }
     }
 
@@ -162,7 +170,7 @@ public final class HostWebPage: LinuxWebPage {
 
     public func mouse(_ kind: UInt32, at point: CGPoint, button: UInt32, clicks: UInt32, modifiers: UInt32) {
         let buttons: [UInt32] = [1, 3, 2, 8]
-        if kind == 1 { heldButton = Int(button) < buttons.count ? buttons[Int(button)] : 1 }
+        if kind == 1 { (heldButton, pressed.origin) = (Int(button) < buttons.count ? buttons[Int(button)] : 1, point) }
         var values: [String: Any] = ["kind": Int(kind), "x": Double(point.x) * scale, "y": Double(point.y) * scale, "clicks": Int(clicks), "modifiers": Int(modifiers & 15)]
         values["button"] = Int(heldButton ?? 1)
         values["held"] = heldButton != nil
@@ -278,13 +286,10 @@ public final class HostWebPage: LinuxWebPage {
 
     private func event(_ name: String, _ values: [String: Any]) -> LinuxWebEvent? {
         let text = values["text"] as? String ?? "", address = values["url"] as? String ?? ""
+        if let step = Self.steps[name] { return .load(step) }
         switch name {
         case "address": return .address(address)
         case "decide": return .navigation(LinuxWebNavigation(url: address, isLink: values["link"] as? Bool ?? false, isNewWindow: values["window"] as? Bool ?? false), reply(values) { $0 })
-        case "started": return .load(.started)
-        case "redirected": return .load(.redirected)
-        case "committed": return .load(.committed)
-        case "finished": return .load(.finished)
         case "failed":
             let reasons: [String: PlatformWebLoadError] = ["cancelled": .cancelled, "interrupted": .interrupted, "hostNotFound": .hostNotFound, "fileNotFound": .fileNotFound]
             return .failed(reasons[values["reason"] as? String ?? ""] ?? .other)

@@ -91,6 +91,8 @@ final class WebPane: LoomHostView, HostWebPane, PlacedPane, LoomFocusObserver {
 
 #if os(Linux)
 extension WebPane {
+    var pasteTitle: String { LoomEditCommand.paste.title { Desktop.windows[windowID]?.documents?.stage.screen.localized($0) } }
+
     func offer(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void) {
         let rows = options.enumerated().map { index, option in
             Value.record(["id": .int(index), "title": .string(option.title), "enabled": .bool(option.isEnabled), "header": .bool(option.isHeader), "checked": .bool(option.isChecked)])

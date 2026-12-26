@@ -14,6 +14,7 @@ final class WebViewTests: XCTestCase {
         "frame": "<title>Frame</title><iframe src=one></iframe>",
         "box": "<title>Box</title><script>webkit.messageHandlers.app.postMessage({event: 'boxed'})</script>",
         "ask": "<title>Ask</title><script>webkit.messageHandlers.app.postMessage({event: String(confirm('Sure?')) + typeof prompt('Name')})</script>",
+        "paste": "<title>Paste</title><body onclick='navigator.clipboard.readText().then(() => \"read\", error => error.name).then(typed => webkit.messageHandlers.app.postMessage({typed}))'><input id=first><p style='height:100px'>",
         "keys": "<title>Keys</title><body style='height: 3000px'><input id=first><script>let kept = 0, keys = []; for (const kind of ['keydown', 'wheel']) addEventListener(kind, e => { keys.push((e.ctrlKey ? 'Ctrl+' : '') + (e.keyCode || kind)); if (e.keyCode == kept) e.preventDefault() })</script>",
         "framed": "<title>Framed</title><iframe src=keys></iframe>",
         "nested": "<title>Nested</title><iframe src=framed></iframe>",
@@ -99,7 +100,12 @@ final class WebViewTests: XCTestCase {
         var exposedBounds: CGRect { frame }
         let isConcealed = false, isFlipped = true, hostWindow: PlatformWindow? = nil, parentHost: PlatformHost? = nil, subhosts: [PlatformHost] = []
         func pageOffersKey(_ name: String, modifiers: UInt32) -> Bool { log.append("\(name) \(modifiers)"); return takesKey(name) }
-        func offer(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void) {}
+        let pasteTitle = "Insert"
+        var choice: Int?
+        func offer(_ options: [HostWebOption], over area: CGRect, chosen: @escaping (Int?) -> Void) {
+            log.append("\(options.map(\.title)) \(area.minX) \(area.minY)")
+            chosen(choice)
+        }
         func withdrawOptions() {}
         func isWithin(_ ancestor: PlatformHost) -> Bool { false }
         func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
@@ -130,15 +136,24 @@ final class WebViewTests: XCTestCase {
         let pane = Pane()
         HostWebViews.makePane = { pane }
         defer { HostWebViews.makePane = { nil } }
-        let browser = try Browser()
+        let browser = try browser(showing: name, width: 400, height: 300)
         defer { browser.view.close() }
-        browser.page?.send("size", ["width": 400, "height": 300, "scale": 1])
-        browser.load(name)
-        browser.wait()
         browser.page?.focus(step: 1)
         browser.wait { browser.ask("let page = document; while (page.activeElement.contentDocument) page = page.activeElement.contentDocument; return page.activeElement.id") as? String == "first" }
         _ = browser.ask("if (typeof keys === 'object') keys.length = 0")
         try body(Typing(pane: pane, browser: browser))
+    }
+
+    func testAPageReadsTheClipboardOnlyAfterAChoiceInTheMenu() throws {
+        try typing(in: "paste") { typing in
+            for (choice, answer) in [(nil, "NotAllowedError"), (0, "read"), (nil, "NotAllowedError")] {
+                (typing.pane.choice, typing.pane.log, typing.browser.messages) = (choice, [], [])
+                typing.browser.click(30, 40)
+                typing.browser.wait { !typing.browser.messages.isEmpty }
+                XCTAssertEqual(typing.browser.messages.last?.fields["typed"], answer)
+                XCTAssertEqual(typing.pane.log, ["[\"Insert\"] 30.0 40.0"])
+            }
+        }
     }
 
     func testEscapeAsksTheAppBeforeThePage() throws {
@@ -250,12 +265,8 @@ final class WebViewTests: XCTestCase {
     }
 
     func testAClickedLinkAFragmentAndTheHistory() throws {
-        let browser = try Browser()
+        let browser = try browser(showing: "one", width: 200, height: 100)
         defer { browser.view.close() }
-        browser.page?.send("size", ["width": 200, "height": 100, "scale": 1])
-        browser.load("one")
-        browser.wait()
-        _ = browser.take()
         browser.click(20, 20)
         browser.wait()
         XCTAssertEqual(browser.take(), ["decide two link", "address two", "started", "committed", "finished"])
@@ -270,11 +281,8 @@ final class WebViewTests: XCTestCase {
     }
 
     func testARefusedLinkStaysOnThePage() throws {
-        let browser = try Browser()
+        let browser = try browser(showing: "one")
         defer { browser.view.close() }
-        browser.load("one")
-        browser.wait()
-        _ = browser.take()
         browser.allows = { _ in false }
         browser.view.run("document.getElementById('link').click()", completion: nil)
         browser.wait("decide two link")
@@ -287,11 +295,8 @@ final class WebViewTests: XCTestCase {
     }
 
     func testTypedAndPastedTextReachThePage() throws {
-        let browser = try Browser()
+        let browser = try browser(showing: "two", width: 200, height: 100)
         defer { browser.view.close() }
-        browser.page?.send("size", ["width": 200, "height": 100, "scale": 1])
-        browser.load("two")
-        browser.wait()
         browser.page?.focus()
         browser.click(20, 20)
         _ = browser.ask("while (document.activeElement.id !== 'field') await new Promise(requestAnimationFrame)")
@@ -306,11 +311,8 @@ final class WebViewTests: XCTestCase {
 
     func testTabEntersThePageAtItsFirstOrLastField() throws {
         for (step, field): (Int32, String) in [(1, "first"), (-1, "second")] {
-            let browser = try Browser()
+            let browser = try browser(showing: "fields", width: 400, height: 100)
             defer { browser.view.close() }
-            browser.page?.send("size", ["width": 400, "height": 100, "scale": 1])
-            browser.load("fields")
-            browser.wait()
             browser.page?.focus(step: step)
             browser.wait { browser.ask("return document.hasFocus() && document.activeElement.id") as? String == field }
             browser.page?.unfocus()
@@ -319,12 +321,8 @@ final class WebViewTests: XCTestCase {
     }
 
     func testComposedTextReachesTheFieldOfThePage() throws {
-        let browser = try Browser()
+        let browser = try browser(showing: "form", width: 400, height: 200, scale: 2), page = try XCTUnwrap(browser.page)
         defer { browser.view.close() }
-        let page = try XCTUnwrap(browser.page)
-        page.send("size", ["width": 400, "height": 200, "scale": 2])
-        browser.load("form")
-        browser.wait()
         XCTAssertNil(page.field)
         page.focus()
         browser.click(75, 20)
@@ -412,17 +410,11 @@ final class WebViewTests: XCTestCase {
     }
 
     func testAHelperThatEndsFailsItsPagesAndTheNextPageStartsItAgain() throws {
-        let browser = try Browser()
-        browser.load("one")
-        browser.wait()
-        _ = browser.take()
+        let browser = try browser(showing: "one")
         HostWebEngine.shared.send("quit")
         browser.wait("failed other true")
         browser.view.close()
-        let next = try Browser()
-        defer { next.view.close() }
-        next.load("two")
-        next.wait()
+        try self.browser(showing: "two").view.close()
     }
 
     private static func pageProcesses() -> [pid_t] {
@@ -455,8 +447,9 @@ final class WebViewTests: XCTestCase {
         XCTAssertNil(HostWebViews.installed(environment: ["LOOM_WEBKIT": "/nowhere/loom-webkit"]))
     }
 
-    private func browser(showing page: String) throws -> Browser {
+    private func browser(showing page: String, width: Int? = nil, height: Int = 0, scale: Int = 1) throws -> Browser {
         let browser = try Browser()
+        if let width { browser.page?.send("size", ["width": width, "height": height, "scale": scale]) }
         browser.load(page)
         browser.wait()
         _ = browser.take()
