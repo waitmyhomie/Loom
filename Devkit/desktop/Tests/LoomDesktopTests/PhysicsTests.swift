@@ -7,7 +7,7 @@ import LoomCore
 import LoomNavigation
 import XCTest
 
-final class PhysicsTests: ScreenTestCase {
+final class PhysicsTests: SteppedScreenTestCase {
     override var size: CGSize { CGSize(width: 320, height: 480) }
     override var holdsClock: Bool { true }
 
@@ -36,18 +36,6 @@ final class PhysicsTests: ScreenTestCase {
         let screen = try make(source)
         screen.frame(size, scale: 1, time: 0)
         return screen
-    }
-
-    private func run(_ screen: Screen, _ seconds: Double) {
-        for _ in 0..<Int((seconds * 60).rounded()) {
-            time += 1.0 / 60
-            screen.frame(size, scale: 1, time: time)
-        }
-    }
-
-    private func set(_ screen: Screen, _ name: String, _ value: Value) {
-        screen.runtime.set(name, value)
-        screen.frame(size, scale: 1, time: time)
     }
 
     private func center(_ screen: Screen, _ id: String) throws -> CGPoint {

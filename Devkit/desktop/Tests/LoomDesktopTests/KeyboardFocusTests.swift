@@ -174,18 +174,20 @@ final class KeyboardFocusTests: DesktopTextTestCase {
         XCTAssertEqual(focusedID(screen), "second")
     }
 
+    private func scrollOffset(_ screen: Screen) -> CGFloat {
+        var found: CGFloat = -1
+        screen.change(0) { runtime in
+            if runtime.root.kind == .scroll { found = runtime.root.scrollOffset.y }
+            runtime.root.forEachDescendant { if $0.kind == .scroll { found = $0.scrollOffset.y } }
+        }
+        return found
+    }
+
     func testSpaceScrollsAPageWithoutAFocusedControl() throws {
         let screen = try open("""
         ScrollView { VStack(spacing: 0) { Rect().frame(width: 100, height: 40).id("top"); Rect().frame(width: 100, height: 600) } }.frame(width: 200, height: 100)
         """)
-        func offset() -> CGFloat {
-            var found: CGFloat = -1
-            screen.change(0) { runtime in
-                if runtime.root.kind == .scroll { found = runtime.root.scrollOffset.y }
-                runtime.root.forEachDescendant { if $0.kind == .scroll { found = $0.scrollOffset.y } }
-            }
-            return found
-        }
+        let offset = { self.scrollOffset(screen) }
         var time = 0.0
         func settle() {
             for _ in 0..<2 {
@@ -218,14 +220,7 @@ final class KeyboardFocusTests: DesktopTextTestCase {
         let screen = try open("""
         ScrollView { VStack(spacing: 0) { for i in range(10) { Rect().frame(width: 100, height: 40).onTap { } } } }.frame(width: 200, height: 100)
         """)
-        func offset() -> CGFloat {
-            var found: CGFloat = -1
-            screen.change(0) { runtime in
-                if runtime.root.kind == .scroll { found = runtime.root.scrollOffset.y }
-                runtime.root.forEachDescendant { if $0.kind == .scroll { found = $0.scrollOffset.y } }
-            }
-            return found
-        }
+        let offset = { self.scrollOffset(screen) }
         _ = press(screen, "tab", "tab")
         XCTAssertEqual(offset(), 0)
         _ = press(screen, "tab")

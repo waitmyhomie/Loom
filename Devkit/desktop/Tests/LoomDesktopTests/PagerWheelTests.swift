@@ -6,31 +6,17 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class PagerWheelTests: XCTestCase {
+final class PagerWheelTests: WindowStageTestCase {
     private func wheel(_ travel: CGFloat, _ phase: LoomEventPhase, y: CGFloat, time: TimeInterval) -> DesktopInputEvent {
         DesktopInputEvent(.scroll, at: CGPoint(x: 150, y: y), clickCount: 0, dx: LoomView.isScrollInverted ? -travel : travel, phase: phase, precise: true, time: time)
     }
 
-    private let size = CGSize(width: 300, height: 100)
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
+    override var size: CGSize { CGSize(width: 300, height: 100) }
 
     override func setUpWithError() throws {
-        try super.setUpWithError()
-        let drew = Desktop.drawsFrames
-        addTeardownBlock { Desktop.drawsFrames = drew }
+        hold(Desktop.drawsFrames, true) { Desktop.drawsFrames = $0 }
         prepareDesktopText()
-        Desktop.drawsFrames = true
-        DesktopStage.install()
-        window = LoomViewWindow(size: size)
-        stage = try DesktopStage(window, title: "Loom")
-        stage.show()
-    }
-
-    override func tearDown() {
-        Desktop.leaveStage()
-        (window, stage) = (nil, nil)
-        super.tearDown()
+        try super.setUpWithError()
     }
 
     private func show(_ source: String, id: String = "pager") throws -> (view: LoomView, element: Element) {

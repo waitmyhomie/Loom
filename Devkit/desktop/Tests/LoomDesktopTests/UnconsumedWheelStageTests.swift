@@ -6,7 +6,7 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class UnconsumedWheelStageTests: XCTestCase {
+final class UnconsumedWheelStageTests: WindowStageTestCase {
     private struct Heard: Equatable {
         var dy: CGFloat = 0
         var phase: LoomEventPhase = []
@@ -14,28 +14,20 @@ final class UnconsumedWheelStageTests: XCTestCase {
         var precise = true
     }
 
-    private let size = CGSize(width: 400, height: 300)
     private let plain = "Rect().fillWidth().fillHeight()"
     private let list = "ScrollView { VStack(spacing: 0) { for i in range(40) { Rect().frame(height: 40) } } }.fillWidth().fillHeight().id(\"list\")"
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
     private var heard: [Heard] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        DesktopStage.install()
         HeldClock.catchUp()
-        window = LoomViewWindow(size: size)
-        stage = try DesktopStage(window, title: "Loom")
-        stage.show()
     }
 
     override func tearDown() {
-        Desktop.leaveStage()
+        super.tearDown()
         HeldClock.letGo()
         LoomHostMotion.onNeedsFrame = nil
-        (window, stage, heard) = (nil, nil, [])
-        super.tearDown()
+        heard = []
     }
 
     private func show(_ source: String, frame area: CGRect? = nil) throws -> LoomView {
@@ -57,11 +49,6 @@ final class UnconsumedWheelStageTests: XCTestCase {
 
     private func hear(_ priority: HandlerPriority = .supreme, _ answer: @escaping (LoomInputEvent) -> KeyHandlerResult) {
         window.router.setPointer(.scroll, with: self, priority: priority, answer)
-    }
-
-    private func lift() {
-        guard stage.endScroll(.ended) != true else { return }
-        _ = stage.screen.lift()
     }
 
     private func wheel(_ dy: Float, precise: Bool) { scroll(100, 100, 0, dy, precise) }

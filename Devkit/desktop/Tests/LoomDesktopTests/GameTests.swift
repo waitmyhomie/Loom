@@ -6,7 +6,7 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class GameTests: ScreenTestCase {
+final class GameTests: SteppedScreenTestCase {
     override var size: CGSize { CGSize(width: 160, height: 120) }
     override var holdsClock: Bool { true }
 
@@ -24,18 +24,6 @@ final class GameTests: ScreenTestCase {
         let screen = try make(source)
         screen.frame(size, scale: 1, time: 0)
         return screen
-    }
-
-    private func run(_ screen: Screen, _ seconds: Double) {
-        for _ in 0..<Int((seconds * 60).rounded()) {
-            time += 1.0 / 60
-            screen.frame(size, scale: 1, time: time)
-        }
-    }
-
-    private func set(_ screen: Screen, _ name: String, _ value: Value) {
-        screen.runtime.set(name, value)
-        screen.frame(size, scale: 1, time: time)
     }
 
     private func shot(_ body: String, scale: Int = 1, _ steps: [String] = []) throws -> Data {

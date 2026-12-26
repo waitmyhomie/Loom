@@ -44,8 +44,44 @@ final class PrimarySelectionTests: DesktopTextTestCase {
         XCTAssertEqual(offered, ["alpha beta", "alpha", "alpha beta"])
         press(screen, left)
         screen.key("a", modifiers: 0)
-        XCTAssertEqual(offered.count, 3)
+        XCTAssertEqual(offered.dropFirst(3), ["alpha beta"])
         XCTAssertEqual(copied, [])
+    }
+
+    func testAKeyboardSelectionInAFieldIsOffered() throws {
+        let screen = try open(field)
+        press(screen, right)
+        XCTAssertEqual(offered, [])
+        screen.key("home", modifiers: 1)
+        XCTAssertEqual(offered, ["alpha beta"])
+        screen.key("left", modifiers: 0)
+        screen.key("c", modifiers: 16)
+        XCTAssertEqual(offered, ["alpha beta"])
+        screen.key("a", modifiers: 16)
+        XCTAssertEqual(offered, ["alpha beta", "alpha beta"])
+        screen.key("right", modifiers: 0)
+        screen.key("left", modifiers: 1)
+        XCTAssertEqual(offered.last, "a")
+        XCTAssertEqual(copied, [])
+    }
+
+    func testAFieldThatTakesTheFocusByTabOffersNothing() throws {
+        let screen = try open("VStack(spacing: 0) { \(field); TextField(\"Other\", text: $shown).id(\"other\").frame(width: 300, height: 40) }")
+        press(screen, right)
+        screen.key("tab", modifiers: 0)
+        screen.key("tab", modifiers: 1)
+        XCTAssertEqual(offered, [])
+        screen.key("right", modifiers: 0)
+        screen.key("home", modifiers: 1)
+        XCTAssertEqual(offered, ["alpha beta"])
+    }
+
+    func testASecretFieldOffersNothingByKey() throws {
+        let screen = try open("TextField(\"Name\", text: $shown).secure().id(\"name\").frame(width: 300, height: 40)")
+        press(screen, right)
+        screen.key("home", modifiers: 1)
+        screen.key("a", modifiers: 16)
+        XCTAssertEqual(offered, [])
     }
 
     func testAMouseSelectionInTextIsOffered() throws {

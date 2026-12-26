@@ -8,8 +8,9 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class GameInputStageTests: XCTestCase {
-    private let size = CGSize(width: 200, height: 200)
+final class GameInputStageTests: WindowStageTestCase {
+    override var size: CGSize { CGSize(width: 200, height: 200) }
+    override var title: String { "Chat" }
     private let game = """
     state keys = []
     state wheel = 0
@@ -22,27 +23,20 @@ final class GameInputStageTests: XCTestCase {
         Rect().frame(width: 200, height: 40).onSwipe { swipes = swipes + [direction] }
     }
     """
-    private var window: LoomViewWindow!
-    private var stage: DesktopStage!
     private var view: LoomView!
     private var monitor: LoomEventMonitor?
     private var gestures: [LoomEventKind: Bool] = [:]
 
     override func setUpWithError() throws {
-        try super.setUpWithError()
-        DesktopStage.install()
         Screen.isWindowActive = { true }
-        window = LoomViewWindow(size: size)
-        stage = try DesktopStage(window, title: "Chat")
-        stage.show()
+        try super.setUpWithError()
     }
 
     override func tearDown() {
         monitor?.cancel()
-        Desktop.leaveStage()
-        Screen.isWindowActive = loom_host_active
-        (window, stage, view, monitor, gestures) = (nil, nil, nil, nil, [:])
         super.tearDown()
+        Screen.isWindowActive = loom_host_active
+        (view, monitor, gestures) = (nil, nil, [:])
     }
 
     private func draw() { stageFrames(size, 2, step: 0.5) }

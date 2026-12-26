@@ -729,14 +729,18 @@ final class RowReplayTests: ScreenTestCase {
         XCTAssertGreaterThan(pictures.count, 10)
     }
 
-    func testListedChildrenOfRandomViewsLookLikeWalkedOnes() throws {
-        var state: UInt64 = 0xC0FFEE
-        func random(_ limit: Int) -> Int {
+    private static func dice(_ seed: UInt64) -> (Int) -> Int {
+        var state = seed
+        return { limit in
             state ^= state << 13
             state ^= state >> 7
             state ^= state << 17
             return Int(state % UInt64(limit))
         }
+    }
+
+    func testListedChildrenOfRandomViewsLookLikeWalkedOnes() throws {
+        let random = Self.dice(0xC0FFEE)
         func views(_ depth: Int) -> String {
             (0..<1 + random(3)).map { _ in
                 let flag = "f\(random(3))", change = [".zIndex(\(flag) ? 2 : 0)", ".hidden(\(flag))", ".opacity(\(flag) ? 0.4 : 1)", ".scale(\(flag) ? 0.7 : 1)", ".hidden(\(flag)).opacity(f0 ? 0.4 : 1)", "", "", ""][random(8)]
@@ -798,13 +802,7 @@ final class RowReplayTests: ScreenTestCase {
     }
 
     func testListedRowsWithPinnedHeadersLookLikeWalkedOnes() throws {
-        var state: UInt64 = 0xFACADE
-        func random(_ limit: Int) -> Int {
-            state ^= state << 13
-            state ^= state >> 7
-            state ^= state << 17
-            return Int(state % UInt64(limit))
-        }
+        let random = Self.dice(0xFACADE)
         let head = "HStack { Text(\"head \\(row.id)\").font(size: 11) }.frame(width: 90, height: 26).background(row.id % 2 == 0 ? \"red\" : \"accent\").opacity(0.7).margin(bottom: -8)"
         let body = "HStack { Text(\"row \\(row.id)\").font(size: 11) }.frame(width: 80, height: 34).background(row.id % 2 == 0 ? \"surface\" : \"highlight\").margin(top: -5)"
         let kinds = [

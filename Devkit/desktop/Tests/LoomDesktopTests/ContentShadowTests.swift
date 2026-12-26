@@ -3,11 +3,7 @@
 import LoomCompiler
 import XCTest
 
-final class ContentShadowTests: XCTestCase {
-    private func shot(_ body: String) throws -> Data {
-        return try pictureData("ZStack { \(body) }.fillWidth().fillHeight().background(\"#ffffff\")", CGSize(width: 120, height: 80))
-    }
-
+final class ContentShadowTests: PictureTestCase {
     private func shadow(_ path: String = "", opacity: Double = 1) -> String { ".shadow(color: \"#000000\", radius: 3, x: 0, y: 4, opacity: \(opacity)\(path))" }
 
     func testAShadowFollowsTheContentOnlyWhereAsked() throws {

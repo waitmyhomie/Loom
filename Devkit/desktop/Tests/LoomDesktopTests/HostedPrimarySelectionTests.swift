@@ -61,6 +61,26 @@ final class HostedPrimarySelectionTests: HostedEditorTestCase {
         XCTAssertEqual(offered.count, 4)
     }
 
+    func testAKeyboardSelectionInAnEditorIsOffered() {
+        press(point(7))
+        XCTAssertEqual(offered, [])
+        XCTAssertTrue(stage.takesKey("home", modifiers: 1))
+        XCTAssertEqual(offered, ["one two"])
+        XCTAssertTrue(stage.takesKey("left", modifiers: 0))
+        XCTAssertTrue(stage.takesKey("c", modifiers: 16))
+        XCTAssertEqual(offered, ["one two"])
+        XCTAssertTrue(stage.takesKey("a", modifiers: 16))
+        XCTAssertEqual(offered, ["one two", "one two\nthree four"])
+    }
+
+    func testASecureEditorOffersNothingByMouseOrKey() {
+        view.setAccessibilitySubrole(.secureTextField)
+        press(point(4), to: point(7))
+        XCTAssertTrue(stage.takesKey("home", modifiers: 1))
+        XCTAssertTrue(stage.takesKey("a", modifiers: 16))
+        XCTAssertEqual(offered, [])
+    }
+
     func testAnEditorOffersWhatIsSelectedWhenThePointerLeavesIt() {
         press(point(14), to: CGPoint(x: 390, y: 290))
         XCTAssertEqual(offered, ["four"])

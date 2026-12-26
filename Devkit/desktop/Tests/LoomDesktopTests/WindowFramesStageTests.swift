@@ -8,14 +8,13 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class WindowFramesStageTests: XCTestCase {
+final class WindowFramesStageTests: DesktopStageTestCase {
     private var window: LoomViewWindow!
     private var stage: DesktopStage!
     private let isWindowActive = Screen.isWindowActive
 
     override func setUp() {
         super.setUp()
-        DesktopStage.install()
         Desktop.drivesFrames = true
     }
 

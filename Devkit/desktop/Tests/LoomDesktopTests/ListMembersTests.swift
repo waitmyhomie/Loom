@@ -21,15 +21,12 @@ final class ListMembersTests: DesktopStageTestCase {
     } } }.frame(height: 100).background("#ffffff")
     """
 
-    private var drew = false
-
     override func setUp() {
         super.setUp()
-        (drew, Desktop.drawsFrames) = (Desktop.drawsFrames, true)
+        hold(Desktop.drawsFrames, true) { Desktop.drawsFrames = $0 }
     }
 
     override func tearDown() {
-        Desktop.drawsFrames = drew
         Desktop.leaveStage()
         super.tearDown()
     }

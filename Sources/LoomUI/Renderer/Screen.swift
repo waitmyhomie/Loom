@@ -1923,13 +1923,18 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         activate(e, local, p, modifiers, flipping: toggle.flatMap { painter.below(e, $0) ? $0 : nil })
     }
 
+    private func offerKeySelection(unless before: String?) {
+        guard let field = painter.field, let e = field.element, !Field.secret(e), !KeyEntry.holds(e), field.edit.selected != before, !field.edit.selection.isEmpty else { return }
+        Self.offerSelection?(field.edit.selected)
+    }
+
     private func offerSelection() {
         defer { selectionGrew = false }
         guard let offer = Self.offerSelection else { return }
         if selectingText || selectionGrew {
             if offersSelected, let selection = painter.selection, !selection.range.isEmpty { offer(selection.selected) }
-        } else if !clearing, let field = painter.field, let e = field.element, e === painter.pressed, !Field.secret(e), !KeyEntry.holds(e), !field.edit.selection.isEmpty {
-            offer(field.edit.selected)
+        } else if !clearing, painter.field?.element === painter.pressed {
+            offerKeySelection(unless: nil)
         }
     }
 
@@ -3700,6 +3705,8 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     public func key(_ name: String, modifiers: UInt32, window: (() -> Bool)? = nil) {
         hideTooltips()
+        let fieldBefore = painter.field?.element, selectedBefore = painter.field?.edit.selected
+        defer { if painter.field?.element === fieldBefore { offerKeySelection(unless: selectedBefore) } }
         if painter.menu == nil, openMenu != nil { return top.key(name, modifiers: modifiers) }
         if name == "escape", cancelDrag() { return }
         let extending = modifiers & 1 != 0, command = modifiers & 16 != 0, word = modifiers & 4 != 0 || (modifiers & 2 != 0 && modifiers & 16 != 0)

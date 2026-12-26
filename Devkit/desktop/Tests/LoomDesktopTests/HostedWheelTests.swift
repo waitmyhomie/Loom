@@ -7,24 +7,13 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-class HostedStageTestCase: XCTestCase {
-    var window: LoomViewWindow!
-    var stage: DesktopStage!
+class HostedStageTestCase: WindowStageTestCase {
     var hosted: [String: LoomView] = [:]
     var heard: [String] = []
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        DesktopStage.install()
-        window = LoomViewWindow(size: CGSize(width: 400, height: 300))
-        stage = try DesktopStage(window, title: "Loom")
-        stage.show()
-    }
-
     override func tearDown() {
-        Desktop.leaveStage()
-        (window, stage, hosted, heard) = (nil, nil, [:], [])
         super.tearDown()
+        (hosted, heard) = ([:], [])
     }
 }
 
@@ -65,11 +54,6 @@ final class HostedWheelTests: HostedStageTestCase {
     private func wheel(_ dy: Float, dx: Float = 0, precise: Bool = true, y: Float = 100) {
         scroll(100, y, dx, dy, precise)
         draw()
-    }
-
-    private func lift() {
-        guard stage.endScroll(.ended) != true else { return }
-        _ = stage.screen.lift()
     }
 
     private func removePage() {

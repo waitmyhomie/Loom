@@ -4,11 +4,7 @@ import CLoomHost
 import LoomCompiler
 import XCTest
 
-final class CornerTests: XCTestCase {
-    private func shot(_ body: String) throws -> Data {
-        return try pictureData("ZStack { \(body) }.fillWidth().fillHeight().background(\"#ffffff\")", CGSize(width: 120, height: 80))
-    }
-
+final class CornerTests: PictureTestCase {
     private func clipped(_ content: String, _ radius: Int) -> String {
         "ZStack { ZStack { \(content) }.frame(width: 80, height: 40).cornerRadius(\(radius)).clip() }"
     }

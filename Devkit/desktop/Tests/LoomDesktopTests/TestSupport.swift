@@ -93,6 +93,51 @@ class DesktopStageTextTestCase: DesktopStageTestCase {
     }
 }
 
+class SteppedScreenTestCase: ScreenTestCase {
+    func run(_ screen: Screen, _ seconds: Double) {
+        for _ in 0..<Int((seconds * 60).rounded()) {
+            time += 1.0 / 60
+            screen.frame(size, scale: 1, time: time)
+        }
+    }
+
+    func set(_ screen: Screen, _ name: String, _ value: Value) {
+        screen.runtime.set(name, value)
+        screen.frame(size, scale: 1, time: time)
+    }
+}
+
+class PictureTestCase: XCTestCase {
+    func shot(_ body: String) throws -> Data {
+        return try pictureData("ZStack { \(body) }.fillWidth().fillHeight().background(\"#ffffff\")", CGSize(width: 120, height: 80))
+    }
+}
+
+class WindowStageTestCase: DesktopStageTestCase {
+    var size: CGSize { CGSize(width: 400, height: 300) }
+    var title: String { "Loom" }
+    var window: LoomViewWindow!
+    var stage: DesktopStage!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        window = LoomViewWindow(size: size)
+        stage = try DesktopStage(window, title: title)
+        stage.show()
+    }
+
+    override func tearDown() {
+        Desktop.leaveStage()
+        (window, stage) = (nil, nil)
+        super.tearDown()
+    }
+
+    func lift() {
+        guard stage.endScroll(.ended) != true else { return }
+        _ = stage.screen.lift()
+    }
+}
+
 final class TestSheet: LoomHostView, PaintedPane {
     var picture: UInt32?
     let cursor: UInt32 = 2

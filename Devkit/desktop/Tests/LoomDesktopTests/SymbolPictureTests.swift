@@ -5,9 +5,7 @@ import LoomCore
 import LoomUI
 import XCTest
 
-final class SymbolPictureTests: XCTestCase {
-    override func setUp() { DesktopStage.install() }
-
+final class SymbolPictureTests: DesktopStageTestCase {
     private func symbol(_ name: String, _ size: CGFloat = 20, _ weight: LoomFontWeight = .regular) throws -> LoomImage {
         guard let image = LoomImage(symbol: name, size: size, weight: weight) else { throw XCTSkip("this host has no picture of \(name)") }
         return image

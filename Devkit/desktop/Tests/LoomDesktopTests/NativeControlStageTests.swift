@@ -6,7 +6,7 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class NativeControlStageTests: XCTestCase {
+final class NativeControlStageTests: DesktopStageTextTestCase {
     private final class Input: LoomNativeTextInput, LoomHostProvider, LoomFocusProvider {
         let field = LoomHostView(frame: .zero)
         var nativeHost: LoomHost { field }
@@ -27,18 +27,14 @@ final class NativeControlStageTests: XCTestCase {
     }
     """
     private var stage: DesktopStage!
-    private var drew = false
 
     override func setUp() {
         super.setUp()
-        DesktopStage.install()
-        prepareDesktopText()
-        (drew, Desktop.drawsFrames) = (Desktop.drawsFrames, true)
+        hold(Desktop.drawsFrames, true) { Desktop.drawsFrames = $0 }
     }
 
     override func tearDown() {
         Desktop.leaveStage()
-        Desktop.drawsFrames = drew
         stage = nil
         super.tearDown()
     }

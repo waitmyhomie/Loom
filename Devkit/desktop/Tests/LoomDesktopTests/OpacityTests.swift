@@ -3,11 +3,7 @@
 import LoomCompiler
 import XCTest
 
-final class OpacityTests: XCTestCase {
-    private func shot(_ body: String) throws -> Data {
-        return try pictureData("ZStack { \(body) }.fillWidth().fillHeight().background(\"#ffffff\")", CGSize(width: 120, height: 80))
-    }
-
+final class OpacityTests: PictureTestCase {
     private func square(_ color: String, _ side: Int = 40) -> String { "Rect().fill(\"\(color)\").frame(width: \(side), height: \(side))" }
 
     func testACoveredChildDoesNotShowThrough() throws {

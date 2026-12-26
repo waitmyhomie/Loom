@@ -6,7 +6,7 @@ import LoomNavigation
 import LoomUI
 import XCTest
 
-final class NativeContainerStageTests: XCTestCase {
+final class NativeContainerStageTests: DesktopStageTestCase {
     private final class Library: LoomHostProvider {
         let nativeHost: LoomHost
         let hitPolicy = LoomNativeHitPolicy.none
@@ -25,7 +25,6 @@ final class NativeContainerStageTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        DesktopStage.install()
         HeldClock.catchUp()
     }
 
