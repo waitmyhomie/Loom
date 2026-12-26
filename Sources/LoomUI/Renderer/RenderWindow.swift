@@ -81,6 +81,14 @@ public extension LoomRenderWindow {
     func open(link: String) { loom_host_open_url(link) }
 
     func publish(_ field: RenderedField) {
+        #if os(Android) && LOOM_PORTABLE
+        let editor = stage?.editor(for: field.session)
+        loom_android_keyboard(field.session, editor?.opensKeyboardOnFocus ?? true, editor?.keyboardRequested ?? false) { session, x, y in
+            let window = RenderWindows.current, point = CGPoint(x: Double(x), y: Double(y))
+            return window.stage?.tappedEditor(session, at: point) == true || window.screen?.tappedField(session, at: point) == true
+        }
+        editor?.keyboardRequested = false
+        #endif
         if field.isOffered { return loom_host_offer_field(field.session) }
         loom_host_field(field.session, field.text, field.isSecret, field.anchor, field.caret, field.marked?.lowerBound ?? .max, field.marked?.upperBound ?? .max,
                         Float(field.frame.minX), Float(field.frame.minY), Float(field.frame.width), Float(field.frame.height))

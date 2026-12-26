@@ -12,7 +12,7 @@ use futures::channel::oneshot;
 use gpui::{
     ActivityGuard, AnyWindowHandle, AppLifecyclePhase, ClipboardItem, ClipboardKind, CursorStyle, ForegroundExecutor, GestureTuning, Keystroke, Modifiers, OperatingSystem, PathPromptOptions,
     Platform, PlatformCallbacks, PlatformDisplay, PlatformGestures, PlatformInfo, PlatformKeyboardLayout, PlatformTarget, PlatformTextSystem, PlatformWindow, RunnableVariant, ScrollPhysics, Task,
-    TouchPhase, WakeQueueReceiver, WindowAppearance, WindowKind, WindowParams, run_runnable,
+    WakeQueueReceiver, WindowAppearance, WindowKind, WindowParams, run_runnable,
 };
 use gpui_renderer_wgpu::GpuContext;
 use std::{
@@ -153,10 +153,13 @@ impl AndroidPlatform {
         for received in input::read(activity::app()) {
             match received {
                 Received::Input(input) => {
-                    let is_touch = matches!(&input, gpui::PlatformInput::Touch(touch) if touch.phase == TouchPhase::Ended);
+                    let tap = match &input {
+                        gpui::PlatformInput::Touch(touch) => self.text_input.borrow_mut().touch(touch),
+                        _ => None,
+                    };
                     window.dispatch(input);
-                    if is_touch {
-                        self.text_input.borrow_mut().show_again();
+                    if let Some(position) = tap {
+                        TextInput::tapped(position);
                     }
                 }
                 Received::Key { stroke, pressed, held } => window.key(stroke, pressed, held),

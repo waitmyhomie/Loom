@@ -538,6 +538,10 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
     private(set) var contextPaint: LoomContextPaintTiles?
     public var onHostMagnify: ((LoomInputEvent) -> Bool)?
     public weak var documentTextInput: LoomDocumentTextInput?
+    #if os(Android)
+    public var opensKeyboardOnFocus = true
+    public var keyboardRequested = false
+    #endif
     public var firstMouse: ((LoomInputEvent?) -> Bool)?
     var interactionProxies: [String: LoomInteractionView] = [:]
     var interactionHidden: Set<String> = []

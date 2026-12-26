@@ -1219,6 +1219,17 @@ public final class DesktopStage: LoomWindowSystem {
         onFieldSync?(input)
     }
 
+    #if os(Android)
+    func editor(for session: UInt32) -> LoomView? { edited(session)?.view }
+
+    func tappedEditor(_ session: UInt32, at point: CGPoint) -> Bool {
+        guard !screen.showsMenu, let view = window.focusedTextInput, window.textInput(at: point) === view else { return false }
+        if edited(session)?.view === view { return true }
+        view.keyboardRequested = true
+        return false
+    }
+    #endif
+
     public func index(_ asked: UInt32, _ point: CGPoint) -> Int? {
         edited(asked).map { $0.input.index(at: $0.view.convert(point, from: nil)) }
     }

@@ -1,7 +1,20 @@
-use crate::{activity, ime, ime::ImeCommand};
-use gpui::{FocusId, PlatformInputHandler};
+use crate::{activity, ime, ime::ImeCommand, keyboard::{Action, Keyboard, Tap}};
+use gpui::{FocusId, GestureTuning, PlatformInputHandler, TouchEvent, TouchPhase};
 use safer_ffi::prelude::*;
-use std::ops::Range;
+use std::{cell::{Cell, RefCell}, ops::Range};
+
+type Hit = extern "C" fn(u32, f32, f32) -> bool;
+
+thread_local! {
+    static HIT: Cell<Option<Hit>> = const { Cell::new(None) };
+    static KEYBOARD: RefCell<Keyboard> = RefCell::default();
+}
+
+#[ffi_export]
+pub fn loom_android_keyboard(session: u32, automatic: bool, requested: bool, hit: Hit) {
+    HIT.set(Some(hit));
+    KEYBOARD.with_borrow_mut(|keyboard| keyboard.publish(session, automatic, requested));
+}
 
 const MULTILINE: u32 = 1;
 const SECURE: u32 = 4;
@@ -23,6 +36,7 @@ pub struct TextInput {
     applied: u64,
     acknowledged: u64,
     is_hidden: bool,
+    tap: Tap,
 }
 
 pub enum Press {
@@ -181,10 +195,27 @@ impl TextInput {
         }
     }
 
-    pub fn show_again(&mut self) {
-        if self.is_active() && self.is_hidden {
-            self.is_hidden = false;
-            activity::show_keyboard(true);
+    pub fn touch(&mut self, touch: &TouchEvent) -> Option<[f32; 2]> {
+        let tuning = GestureTuning::default();
+        let at = [touch.position.x.into(), touch.position.y.into()];
+        let time = touch.timestamp.unwrap_or_else(gpui::Instant::now);
+        match touch.phase {
+            TouchPhase::Started => self.tap.press(at, time),
+            TouchPhase::Cancelled => self.tap = Tap::default(),
+            TouchPhase::Moved | TouchPhase::Ended => {
+                self.tap.moved(at, tuning.touch_slop.into());
+                if touch.phase == TouchPhase::Ended {
+                    return self.tap.release(time, tuning.long_press_duration);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn tapped([x, y]: [f32; 2]) {
+        let session = KEYBOARD.with_borrow(|keyboard| keyboard.session);
+        if HIT.get().is_some_and(|hit| hit(session, x, y)) {
+            KEYBOARD.with_borrow_mut(Keyboard::tapped);
         }
     }
 
@@ -203,6 +234,14 @@ impl TextInput {
         };
         let focus = handler.focus_id();
         let is_new = self.session == 0 || self.focus != focus || self.flags != flags;
+        match KEYBOARD.with_borrow_mut(|keyboard| keyboard.follow(is_new)) {
+            Action::Wait => return self.end(),
+            Action::Show => {
+                self.is_hidden = false;
+                activity::show_keyboard(true);
+            }
+            Action::Sync => {}
+        }
         if is_new {
             self.last_session += 1;
             self.session = self.last_session;
@@ -215,7 +254,7 @@ impl TextInput {
     }
 
     fn end(&mut self) {
-        if self.session != 0 {
+        if self.is_active() {
             self.session = 0;
             self.shown = Shown::default();
             self.push(false);

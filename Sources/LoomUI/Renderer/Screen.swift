@@ -3402,6 +3402,14 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         return window(e).then(placement).bounds(CGRect(x: left, y: top, width: max(0, min(rect.maxX, area.maxX) - left), height: max(0, min(rect.maxY, area.maxY) - top)))
     }
 
+    #if os(Android) && LOOM_PORTABLE
+    func tappedField(_ session: UInt32, at point: CGPoint) -> Bool {
+        guard !showsMenu, let owner = owner(session), let field = owner.painter.field?.element else { return false }
+        guard let local = owner === self ? point : owner.placement.inverse?.apply(point) else { return false }
+        return owner.hit(local, { $0 === field }) != nil
+    }
+    #endif
+
     public func index(_ session: UInt32, _ p: CGPoint) -> Int? {
         if let owner = owner(session), owner !== self { return owner.index(session, owner.placement.inverse?.apply(p) ?? p) }
         guard let field = painter.field, field.session == session, let e = field.element, !KeyEntry.holds(e), e.kind != .codeField else { return nil }
