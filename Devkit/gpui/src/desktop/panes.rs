@@ -217,7 +217,7 @@ pub fn front_display(cx: &mut App) -> Option<DisplayId> {
     front.update(cx, |_, window, cx| window.display(cx).map(|display| display.id())).ok().flatten()
 }
 
-pub fn report(window: &Window) -> (bool, bool) {
+pub fn report(window: &Window) {
     let (handle, active, visible) = (window.window_handle(), window.is_window_active(), window.is_visible());
     OPEN.with_borrow_mut(|open| {
         if let Some(pane) = open.iter_mut().find(|pane| pane.window == handle) {
@@ -226,8 +226,11 @@ pub fn report(window: &Window) -> (bool, bool) {
                 FRONT.set(pane.id);
             }
         }
-        (open.iter().any(|pane| pane.active), open.iter().any(|pane| pane.visible))
-    })
+    });
+}
+
+pub fn presence() -> (bool, bool) {
+    OPEN.with_borrow(|open| (open.iter().any(|pane| pane.active), open.iter().any(|pane| pane.visible)))
 }
 
 pub fn drawn(window: &Window, drawn: bool) -> bool {
@@ -242,7 +245,7 @@ pub fn loom_window_hidden(id: u32) -> bool {
 
 #[ffi_export]
 pub fn loom_app_active() -> bool {
-    OPEN.with_borrow(|open| open.iter().any(|pane| pane.active))
+    presence().0
 }
 
 pub fn may_close(id: u32) -> bool {
@@ -774,6 +777,29 @@ mod tests {
             assert_eq!(GOT.take().iter().filter(|got| **got == Got::Closed(7)).count(), 1);
             assert_eq!(windows().len(), 2);
             assert!(OPENING.with_borrow(Vec::is_empty) && CLOSING.with_borrow(Vec::is_empty));
+        });
+    }
+
+    #[test]
+    fn the_app_stays_active_while_the_front_moves_between_its_windows() {
+        thread_local! { static SEEN: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) }; }
+        extern "C" fn seen(active: bool, _: bool) {
+            SEEN.with_borrow_mut(|seen| seen.push(active));
+        }
+        two(|cx, first, second| {
+            cx.update_window(first, |_, window, _| window.activate_window()).unwrap();
+            cx.run_until_parked();
+            window::loom_host_presence(seen);
+            for (front, id) in [(second, 1), (first, 0)] {
+                cx.update_window(front, |_, window, _| window.activate_window()).unwrap();
+                cx.run_until_parked();
+                let heard = SEEN.take();
+                assert!(!heard.is_empty() && heard.iter().all(|active| *active), "{heard:?}");
+                assert_eq!(current(), id);
+            }
+            VisualTestContext::from_window(first, cx).deactivate_window();
+            assert_eq!(SEEN.take().last(), Some(&false));
+            assert!(!loom_app_active());
         });
     }
 
