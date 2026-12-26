@@ -58,8 +58,6 @@ enum EditorChromeDocuments {
 
     static let toolbar = #"""
     state leadingInset = 12
-    state showSidebarToggle = false
-    state sidebarOpen = true
     state title = ""
     state subtitle = ""
     state dirty = false
@@ -130,9 +128,6 @@ enum EditorChromeDocuments {
     HStack(spacing: 6) {
         if leadingInset > 12 {
             Rect().frame(width: leadingInset - 12, height: 1).fill(.clear)
-        }
-        if showSidebarToggle {
-            IconToggle(icon: "sidebar.left", active: sidebarOpen, tip: "Toggle Sidebar (⌘B)", label: "Toggle Sidebar", action: "sidebar")
         }
         HStack(spacing: 7) {
             Text(title).font(size: 13.5, weight: .semibold).color(.text).lineLimit(1).id("tb.title")

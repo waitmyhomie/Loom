@@ -99,7 +99,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
     public var source: String { codeView.string }
     public var title: String { config.title }
     public var onEvent: ((String, [Value]) -> Void)?
-    public var onToggleSidebar: (() -> Void)?
     public var onOpenQuickOpen: (() -> Void)?
     public var onCloseTab: (() -> Void)?
     public var onFocusModeChange: ((Bool) -> Void)?
@@ -236,8 +235,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
     private var placingDividers = false
     private var renderMs: Double = 0
 
-    private var sidebarAvailable = false
-    private var sidebarVisible = true
     public private(set) var isBottomPanelVisible = true
     public private(set) var selectedBottomTab = "state"
     public private(set) var isFocusMode = false
@@ -829,10 +826,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
             openCommandPalette()
             return true
         }
-        if flags == .command && key == "b" {
-            onToggleSidebar?()
-            return onToggleSidebar != nil
-        }
         if flags == .command && key == "j" {
             toggleBottomPanel()
             return true
@@ -1020,7 +1013,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
 
     public var commandPaletteEntries: [EditorPaletteEntry] {
         var entries: [EditorPaletteEntry] = [
-            EditorPaletteEntry(id: "toggle.sidebar", title: "Toggle Sidebar", subtitle: "Show or hide the pages & projects sidebar", icon: "sidebar.left", shortcut: "⌘B", keywords: "explorer navigation"),
             EditorPaletteEntry(id: "toggle.panel", title: "Toggle Bottom Panel", subtitle: "Show or hide tools, diagnostics, and tests", icon: "rectangle.bottomthird.inset.filled", shortcut: "⌘J", keywords: "tools drawer console"),
             EditorPaletteEntry(id: "toggle.focus", title: isFocusMode ? "Exit Focus Mode" : "Enter Focus Mode", subtitle: "Hide surrounding chrome for distraction-free editing", icon: "arrow.up.left.and.arrow.down.right", shortcut: "⌘⇧F", keywords: "zen fullscreen"),
             EditorPaletteEntry(id: "toggle.minimap", title: isMinimapVisible ? "Hide Minimap" : "Show Minimap", subtitle: "Toggle code overview strip on the right edge", icon: "map", shortcut: "", keywords: "overview map"),
@@ -1061,7 +1053,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
     @discardableResult
     public func runCommand(_ id: String) -> Bool {
         switch id {
-        case "toggle.sidebar": onToggleSidebar?(); return true
         case "toggle.panel": toggleBottomPanel(); return true
         case "toggle.focus": toggleFocusMode(); return true
         case "toggle.minimap": setMinimapVisible(!isMinimapVisible); return true
@@ -1098,7 +1089,6 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
 
     private func handleToolbarAction(_ action: String) {
         switch action {
-        case "sidebar": onToggleSidebar?()
         case "run":
             resetState()
             builtInToolbarState.run = .passed
@@ -1411,10 +1401,7 @@ public final class LoomEditorView: NSView, NSTextViewDelegate, NSTableViewDataSo
         }
 
         let unifiedWindow = window?.styleMask.contains(.fullSizeContentView) ?? false
-        let needsTrafficLightInset = unifiedWindow && (!sidebarAvailable || !sidebarVisible || isFocusMode)
-        toolbarHost.set("leadingInset", .int(needsTrafficLightInset ? Int(LoomEditorWindowStyle.trafficLightInset) : 12))
-        toolbarHost.set("showSidebarToggle", .bool(sidebarAvailable && (!sidebarVisible || isFocusMode)))
-        toolbarHost.set("sidebarOpen", .bool(sidebarVisible && !isFocusMode))
+        toolbarHost.set("leadingInset", .int(unifiedWindow ? Int(LoomEditorWindowStyle.trafficLightInset) : 12))
         toolbarHost.set("title", .string(config.title))
         toolbarHost.set("dirty", .bool(dirty))
         toolbarHost.set("trust", .string(config.trust.name))
