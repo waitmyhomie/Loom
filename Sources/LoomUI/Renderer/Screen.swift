@@ -3404,7 +3404,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     public func index(_ session: UInt32, _ p: CGPoint) -> Int? {
         if let owner = owner(session), owner !== self { return owner.index(session, owner.placement.inverse?.apply(p) ?? p) }
-        guard let field = painter.field, field.session == session, let e = field.element, !KeyEntry.holds(e), e.kind != .codeField else { return nil }
+        guard let field = painter.field, field.session == session, let e = field.element, !KeyEntry.holds(e), e.kind != .codeField, window(e).bounds(CGRect(origin: .zero, size: e.frame.size)).contains(p) else { return nil }
         return spot(e, field, p).offset
     }
 

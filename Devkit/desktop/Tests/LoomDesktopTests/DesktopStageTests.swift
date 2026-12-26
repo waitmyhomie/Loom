@@ -4340,6 +4340,7 @@ final class DesktopStageTests: XCTestCase {
         XCTAssertEqual(editor.selection, NSRange(location: 4, length: 3))
         XCTAssertFalse(window.isPressingText)
         XCTAssertEqual(stage.index(session, point(3)), 3)
+        XCTAssertNil(stage.index(session, CGPoint(x: point(3).x, y: 190)), "above the field")
         XCTAssertTrue(stage.publishText(on: stage.screen))
         window.makeFirstResponder(nil)
         settle()

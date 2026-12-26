@@ -1,10 +1,11 @@
 use crate::{activity, ime, ime::ImeCommand};
-use gpui::{FocusId, PlatformInputHandler};
+use gpui::{FocusId, Pixels, PlatformInputHandler, Point, TouchEvent, TouchPhase, px};
 use safer_ffi::prelude::*;
 use std::ops::Range;
 
 const MULTILINE: u32 = 1;
 const SECURE: u32 = 4;
+const TAP_REACH: Pixels = px(8.);
 
 #[derive(Clone, Default, PartialEq)]
 struct Shown {
@@ -23,6 +24,7 @@ pub struct TextInput {
     applied: u64,
     acknowledged: u64,
     is_hidden: bool,
+    pressed: Option<Point<Pixels>>,
 }
 
 pub enum Press {
@@ -51,6 +53,14 @@ fn length(mut characters: impl Iterator<Item = char>, count: usize, code_points:
 
 fn read(handler: &mut PlatformInputHandler, range: Range<usize>) -> Option<String> {
     if range.is_empty() { Some(String::new()) } else { handler.text_for_range(range, &mut None) }
+}
+
+fn takes(handler: &mut PlatformInputHandler, position: Point<Pixels>) -> bool {
+    if handler.character_index_for_point(position).is_some() {
+        return true;
+    }
+    let caret = handler.selected_text_range(true).and_then(|selection| handler.bounds_for_range(selection.range));
+    caret.is_none_or(|caret| handler.character_index_for_point(caret.center()).is_none())
 }
 
 fn delete(handler: &mut PlatformInputHandler, before: usize, after: usize, code_points: bool) {
@@ -181,8 +191,19 @@ impl TextInput {
         }
     }
 
-    pub fn show_again(&mut self) {
-        if self.is_active() && self.is_hidden {
+    pub fn tap(&mut self, touch: &TouchEvent) -> Option<Point<Pixels>> {
+        let is_near = |start: &Point<Pixels>| (touch.position - *start).magnitude() <= f64::from(TAP_REACH);
+        match touch.phase {
+            TouchPhase::Started => self.pressed = Some(touch.position),
+            TouchPhase::Moved => self.pressed = self.pressed.filter(is_near),
+            TouchPhase::Ended => return self.pressed.take().filter(is_near),
+            TouchPhase::Cancelled => self.pressed = None,
+        }
+        None
+    }
+
+    pub fn show_again(&mut self, handler: &mut PlatformInputHandler, position: Point<Pixels>) {
+        if self.is_active() && self.is_hidden && takes(handler, position) {
             self.is_hidden = false;
             activity::show_keyboard(true);
         }

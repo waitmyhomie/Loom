@@ -1465,6 +1465,7 @@ final class FieldTests: ScreenTestCase {
         let from = CGPoint(x: start.minX, y: start.midY)
         let to = CGPoint(x: end.minX, y: end.midY)
         XCTAssertEqual(screen.index(field.session, to), 5)
+        XCTAssertNil(screen.index(field.session, CGPoint(x: to.x, y: -1)))
         screen.down(from, button: 0, clicks: 1, modifiers: 0)
         screen.move(to, held: true)
         XCTAssertEqual(field.edit.selection, 3..<5)

@@ -1220,7 +1220,8 @@ public final class DesktopStage: LoomWindowSystem {
     }
 
     public func index(_ asked: UInt32, _ point: CGPoint) -> Int? {
-        edited(asked).map { $0.input.index(at: $0.view.convert(point, from: nil)) }
+        let field = edited(asked), place = field?.view.convert(point, from: nil) ?? .zero
+        return field.flatMap { $0.view.bounds.contains(place) ? $0.input.index(at: place) : nil }
     }
 
     private var keyScreen: Screen? {
