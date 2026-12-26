@@ -1,0 +1,66 @@
+name: Web pages on Linux
+on:
+  push:
+    branches: [paste-check]
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { state: [after, before] }
+    env: { LOOM_PLATFORM_SERVICES: /home/runner/tg/packages/PlatformServices }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3, persist-credentials: false }
+      - name: Without the change, with its tests
+        if: matrix.state == 'before'
+        run: |
+          B=$(cat base.txt); git fetch -q --depth 1 origin $B
+          git checkout $B -- Devkit/webkit/src Devkit/desktop/Sources
+          git status -s
+      - run: |
+          git clone -q --depth 1 --filter=blob:none --sparse -b loom https://github.com/TelegramMessenger/telegram-macos ~/tg
+          git -C ~/tg sparse-checkout set packages/PlatformServices packages/PlatformIsolation packages/PlatformMac
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev bubblewrap xdg-dbus-proxy sway wl-clipboard xvfb fonts-dejavu \
+            libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config > /dev/null
+          pkg-config --modversion webkit2gtk-4.1 | sed 's/^/FACT webkit /'
+          cat > ~/sway.sh <<'S'
+          export XDG_RUNTIME_DIR=$(mktemp -d) WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman GDK_BACKEND=wayland
+          unset DISPLAY WAYLAND_DISPLAY
+          printf 'xwayland disable\nseat seat0 fallback true\n' > $XDG_RUNTIME_DIR/config
+          sway -c $XDG_RUNTIME_DIR/config > $XDG_RUNTIME_DIR/log 2>&1 & S=$!
+          for i in $(seq 100); do W=$(ls $XDG_RUNTIME_DIR | grep -E '^wayland-[0-9]+$' | head -1); [ -n "$W" ] && break; sleep .1; done
+          [ -z "$W" ] && { cat $XDG_RUNTIME_DIR/log; exit 9; }
+          export WAYLAND_DISPLAY=$W; "$@"; R=$?; kill $S; exit $R
+          S
+      - name: Rust pages, X11 and Wayland
+        working-directory: Devkit/webkit
+        run: |
+          set +e
+          cargo build --locked --tests 2>&1 | grep -E "^error" -A6 | sed 's/^/FACT /'
+          for run in "x11 xvfb-run -a" "wayland bash $HOME/sway.sh"; do set -- $run; name=$1; shift
+            timeout 400 "$@" cargo test --locked > $name.txt 2>&1
+            grep -E "^test |panicked|^test result" $name.txt | sed "s/^/FACT $name /"
+          done; true
+      - name: Import Swift signing keys for Swiftly
+        run: curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc | gpg --batch --import -
+      - uses: swift-actions/setup-swift@v3
+        with: { swift-version: '6.2.3' }
+      - name: Swift pages, X11 and Wayland
+        run: |
+          set +e
+          (cd Devkit/webkit && cargo build --release --locked 2>&1 | tail -1)
+          export LOOM_WEBKIT=$PWD/Devkit/webkit/target/release/loom-webkit
+          (cd Devkit/gpui && cargo rustc --release --lib --locked --crate-type cdylib --features capture 2>&1 | tail -1)
+          cd Devkit/desktop
+          for i in 1 2; do swift build --build-tests > build.txt 2>&1 && break; done
+          grep -aE "error:" build.txt | sort -u | head -20 | sed 's/^/FACT build /'; tail -1 build.txt | sed 's/^/FACT build /'
+          for run in "x11 xvfb-run -a" "wayland bash $HOME/sway.sh"; do set -- $run; name=$1; shift
+            timeout 600 "$@" swift test --skip-build --filter 'LinuxPortalTests.WebViewTests/|LoomDesktopTests.WebPaneTests/' > $name.txt 2>&1
+            grep -aE "' (passed|failed|skipped) \(|error: -|Executed" $name.txt | cut -c1-260 | sed "s/^/FACT swift $name /"
+          done; true
