@@ -1,5 +1,3 @@
-import Foundation
-
 public enum LoomCodeFieldKey: Equatable {
     case digit(Int)
     case delete
@@ -44,7 +42,7 @@ public struct LoomCodeFieldNames {
 
     public init(localized: (String) -> String?) { digit = LoomAppText("VoiceOver.Common.DigitOf", "Digit %d of %d").text(localized) }
 
-    public func cell(_ index: Int, of count: Int) -> String { String(format: digit, index + 1, count) }
+    public func cell(_ index: Int, of count: Int) -> String { VM.fill(digit, [String(index + 1), String(count)]) ?? digit }
 }
 
 extension LoomCodeEntry {
