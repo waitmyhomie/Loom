@@ -32,4 +32,11 @@ final class InputEventStub: LoomInputEvent {
         eventMomentum = momentum
         timestamp = time
     }
+
+    init(_ kind: LoomEventKind, in window: LoomHostWindow, at point: CGPoint = .zero, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = [], phase: LoomEventPhase = [], magnification: CGFloat = 0) {
+        (eventKind, eventWindow, locationInWindow, keyCode, self.characters, charactersIgnoringModifiers, eventModifiers, eventPhase, self.magnification) = (kind, window, point, key, characters, characters, modifiers, phase, magnification)
+        (timestamp, eventNumber, clickCount, isDirectionInvertedFromDevice) = (LoomHostClock.now, 1, 1, true)
+    }
 }
+
+typealias HostEvent = InputEventStub

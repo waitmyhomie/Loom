@@ -723,4 +723,14 @@ final class SwipeTests: ScreenTestCase {
         screen.perform(nodes[2], .named, value: 0, text: "")
         XCTAssertEqual(events, ["swipe pin", "swipe read", "swipe archive", "own 0", "swipe read"])
     }
+
+    func testADisabledViewLeavesTheSwipeToItsContainer() throws {
+        let screen = try open("""
+        VStack {
+            Rect().frame(width: 200, height: 100).disabled(true).onSwipe { emit("child", direction) }
+        }.frame(width: 300, height: 200).onSwipe { emit("parent", direction) }
+        """)
+        swipe(screen, 50, x: 100, by: -80)
+        XCTAssertEqual(events, ["parent 1"])
+    }
 }

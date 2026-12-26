@@ -1,19 +1,31 @@
 import Foundation
-import LoomCore
 
-enum LoomTextMenuKind {
+public enum LoomTextMenuKind: Equatable {
     case anywhere
     case linksOrSelection
+
+    public static func of(_ element: Element, hasLinks: () -> Bool) -> Self? {
+        guard element.kind == .text, !element.style.hidden else { return nil }
+        if element.style.onLink != nil { return .anywhere }
+        if hasLinks() {
+            var parent = element.parent
+            while let current = parent {
+                if current.style.onLink != nil { return .anywhere }
+                parent = current.parent
+            }
+        }
+        return element.style.selectable ? .linksOrSelection : nil
+    }
 }
 
-struct LoomTextMenuSelection {
-    let range: NSRange?
-    let text: String
-    let linkText: String?
-    let attributedRange: NSRange?
+public struct LoomTextMenuSelection {
+    public let range: NSRange?
+    public let text: String
+    public let linkText: String?
+    public let attributedRange: NSRange?
 
-    init?(kind: LoomTextMenuKind, string: NSString, selected: NSRange?, hasLink: Bool, linkRange: NSRange?, linkHeader: String?,
-          selectionOnly: Bool, nativeSelection: Bool, word: () -> NSRange?) {
+    public init?(kind: LoomTextMenuKind, string: NSString, selected: NSRange?, hasLink: Bool, linkRange: NSRange?, linkHeader: String?,
+                 selectionOnly: Bool, nativeSelection: Bool, word: () -> NSRange?) {
         func inside(_ range: NSRange) -> Bool { range.length > 0 && LoomShownTextSelection.holds(range, length: string.length) }
         if let selected, selected.location != NSNotFound, inside(selected) {
             range = selected

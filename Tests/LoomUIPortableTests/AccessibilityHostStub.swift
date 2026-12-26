@@ -5,11 +5,6 @@ import LoomCore
 import XCTest
 
 final class AccessibilityHostStub: LoomAccessibilityHost {
-    private final class Measurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 20, height: 12) }
-        func imageSize(_ element: Element) -> CGSize { .zero }
-    }
-
     let runtime: LoomRuntime
     var trust = LoomTrust.app
     var readsSensitive = false
@@ -27,7 +22,7 @@ final class AccessibilityHostStub: LoomAccessibilityHost {
         state name = "Ann"
         state chosen = ""
         \(source)
-        """), measurer: Measurer(), trust: .app)
+        """), measurer: FixedTextMeasurer(text: CGSize(width: 20, height: 12)), trust: .app)
         runtime = session.runtime
         _ = session.layout(in: CGSize(width: 400, height: 400))
     }

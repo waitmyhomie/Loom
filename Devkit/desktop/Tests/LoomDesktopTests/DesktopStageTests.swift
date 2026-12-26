@@ -76,20 +76,7 @@ final class DesktopStageTests: XCTestCase {
         }
     }
 
-    private final class Click: LoomInputEvent {
-        let eventKind: LoomEventKind, locationInWindow: CGPoint
-        let eventWindow: LoomHostWindow? = nil
-        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta = (x: 0.0, y: 0.0, count: 0)
-        let timestamp = LoomHostMotion.now()
-        let eventNumber = 0, clickCount = 1
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, magnification: CGFloat = 0
-        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-        let rotation: Float = 0, keyCode: UInt16 = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ kind: LoomEventKind, at point: CGPoint) { (eventKind, locationInWindow) = (kind, point) }
-    }
+    private typealias Click = DesktopInputEvent
 
     private final class Slot: LoomNativeControl {
         let view = LoomHostView(frame: .zero)

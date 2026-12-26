@@ -1195,7 +1195,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         }?.element
         if let row, swipes.begin(row, by: CGFloat(dx)) {
             tooltips.dismiss()
-        } else if let view = hit(p, { $0.style.onSwipe != nil })?.element {
+        } else if let view = hit(p, LoomViewSwipe.takes)?.element {
             swipes.beginView(view, by: CGFloat(dx))
         } else {
             let edged = swipes.open?.element.flatMap { e in e.swipeFields?["edge"] == nil ? nil : e }
@@ -2236,7 +2236,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     func menu(_ p: CGPoint) -> Bool {
         if let hit = textActionHit(at: p) {
             if let e = hit.element, let selection = painter.selection, selection.element === e, let local = inside(p, of: e),
-               type.selectable(e).selectionRects(selection.range).contains(where: { $0.contains(local) }), textHost?.opensTextMenu(e, at: local, anywhere: copiesAnywhere(e)) == true {
+               type.selectable(e).selectionRects(selection.range).contains(where: { $0.contains(local) }), textHost?.opensTextMenu(e, at: local, anywhere: textMenuKind(e) == .anywhere) == true {
                 hideTooltips()
                 return true
             }
@@ -2249,13 +2249,15 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             covered = covered || !e.style.id.isEmpty && e.style.id == occluder
             return e.opensMenu || Field.takes(e) && !KeyEntry.holds(e) && !e.style.disabled || !covered && offersCopy(e)
         }
-        guard var (e, local) = found, !yields(e, at: p) else { return false }
+        guard var (e, local) = found else { return false }
         if e.kind == .text, !e.opensMenu {
             if openCopyMenu(e, local, p) { return true }
             guard let owner = e.menuOwner else { return false }
             (e, local) = (owner, inside(p, of: owner) ?? .zero)
         }
-        if let action = e.style.onMenu { showMenu(e, action, local, p) } else { editMenu(e, p) }
+        guard let action = e.style.onMenu else { editMenu(e, p); return true }
+        guard !yields(e, at: p) else { return false }
+        showMenu(e, action, local, p)
         return true
     }
 
@@ -2286,18 +2288,16 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         loom_host_redraw()
     }
 
-    private func copiesAnywhere(_ e: Element) -> Bool {
-        if e.style.onLink != nil { return true }
-        return type.content(e).hasLinks && Self.chain(e).contains { $0.style.onLink != nil }
-    }
+    private func textMenuKind(_ e: Element) -> LoomTextMenuKind? { LoomTextMenuKind.of(e) { type.content(e).hasLinks } }
 
-    private func offersCopy(_ e: Element) -> Bool { maySelect?() != false && e.kind == .text && e.style.secretText.isEmpty && (e.style.selectable || copiesAnywhere(e)) }
+    private func offersCopy(_ e: Element) -> Bool { maySelect?() != false && e.style.secretText.isEmpty && textMenuKind(e) != nil }
 
     private func openCopyMenu(_ e: Element, _ local: CGPoint, _ p: CGPoint) -> Bool {
         let placed = type.selectable(e), marks = type.marks(e, at: local, slop: 1), area = placed.area
         guard local.x >= area.minX, local.x <= area.maxX, local.y >= area.minY, local.y <= area.maxY,
               !marks.contains(where: { $0.spoiler && $0.shown == 0 }) else { return false }
-        if let opened = textHost?.opensTextMenu(e, at: local, anywhere: copiesAnywhere(e)) {
+        let anywhere = textMenuKind(e) == .anywhere
+        if let opened = textHost?.opensTextMenu(e, at: local, anywhere: anywhere) {
             if opened { hideTooltips() }
             return opened
         }
@@ -2307,7 +2307,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             range = selection.range
         } else if let link {
             range = placed.span(of: link)
-        } else if copiesAnywhere(e) {
+        } else if anywhere {
             let word = TextSelection.span(placed.text, placed.offset(local, under: true), .word)
             range = placed.covers(local) && !TextSelection.part(placed.text, word).allSatisfy(\.isWhitespace) ? word : nil
         } else {

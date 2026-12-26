@@ -7,20 +7,8 @@ import LoomUI
 import XCTest
 
 final class PagerWheelTests: XCTestCase {
-    private final class Wheel: LoomInputEvent {
-        let eventKind = LoomEventKind.scroll, eventWindow: LoomHostWindow? = nil
-        let eventPhase: LoomEventPhase, eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta = (x: 0.0, y: 0.0, count: 0)
-        let timestamp: TimeInterval, locationInWindow: CGPoint
-        let eventNumber = 0, clickCount = 0
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat, scrollingDeltaY: CGFloat = 0, magnification: CGFloat = 0
-        let hasPreciseScrollingDeltas = true, isDirectionInvertedFromDevice = false, isARepeat = false
-        let rotation: Float = 0, keyCode: UInt16 = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ travel: CGFloat, _ phase: LoomEventPhase, y: CGFloat, time: TimeInterval) {
-            (scrollingDeltaX, eventPhase, locationInWindow, timestamp) = (LoomView.isScrollInverted ? -travel : travel, phase, CGPoint(x: 150, y: y), time)
-        }
+    private func wheel(_ travel: CGFloat, _ phase: LoomEventPhase, y: CGFloat, time: TimeInterval) -> DesktopInputEvent {
+        DesktopInputEvent(.scroll, at: CGPoint(x: 150, y: y), clickCount: 0, dx: LoomView.isScrollInverted ? -travel : travel, phase: phase, precise: true, time: time)
     }
 
     private let size = CGSize(width: 300, height: 100)
@@ -59,11 +47,11 @@ final class PagerWheelTests: XCTestCase {
     }
 
     private func swipe(_ view: LoomView, _ travel: [CGFloat], from time: Double, y: CGFloat = 75) {
-        _ = view.pagerWheel(Wheel(0, .began, y: y, time: time))
-        for (index, dx) in travel.enumerated() { _ = view.pagerWheel(Wheel(dx, .changed, y: y, time: time + 0.01 * Double(index + 1))) }
+        _ = view.pagerWheel(wheel(0, .began, y: y, time: time))
+        for (index, dx) in travel.enumerated() { _ = view.pagerWheel(wheel(dx, .changed, y: y, time: time + 0.01 * Double(index + 1))) }
     }
 
-    private func lift(_ view: LoomView, at time: Double) { _ = view.pagerWheel(Wheel(0, .ended, y: 75, time: time)) }
+    private func lift(_ view: LoomView, at time: Double) { _ = view.pagerWheel(wheel(0, .ended, y: 75, time: time)) }
 
     func testASecondSwipeTakesThePageOutOfItsGlide() throws {
         let (view, pager) = try show("""
@@ -80,7 +68,7 @@ final class PagerWheelTests: XCTestCase {
         XCTAssertEqual(pager.scrollOffset.x, shown - 30, accuracy: 0.001)
         draw(at: 2.1)
         XCTAssertEqual(pager.scrollOffset.x, shown - 30, accuracy: 0.001, "the page stays under the finger")
-        _ = view.pagerWheel(Wheel(-30, .changed, y: 75, time: 2.12))
+        _ = view.pagerWheel(wheel(-30, .changed, y: 75, time: 2.12))
         draw(at: 3)
         XCTAssertEqual(pager.scrollOffset.x, shown - 60, accuracy: 0.001)
         lift(view, at: 4)

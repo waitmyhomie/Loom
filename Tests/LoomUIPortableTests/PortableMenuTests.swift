@@ -7,27 +7,6 @@ import LoomGeometry
 @testable import LoomUI
 import XCTest
 
-final class HostEvent: LoomInputEvent {
-    let eventKind: LoomEventKind
-    let eventWindow: LoomHostWindow?
-    let eventPhase: LoomEventPhase, eventMomentum: LoomEventPhase = []
-    let eventModifiers: LoomModifierFlags
-    let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-    let timestamp = LoomHostClock.now
-    let locationInWindow: CGPoint
-    let eventNumber = 1, clickCount = 1
-    let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-    let hasPreciseScrollingDeltas = true, isDirectionInvertedFromDevice = true, isARepeat = false
-    let magnification: CGFloat, rotation: Float = 0
-    let keyCode: UInt16
-    let characters: String?
-    var charactersIgnoringModifiers: String? { characters }
-
-    init(_ kind: LoomEventKind, in window: LoomViewWindow, at point: CGPoint = .zero, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = [], phase: LoomEventPhase = [], magnification: CGFloat = 0) {
-        (eventKind, eventWindow, locationInWindow, keyCode, self.characters, eventModifiers, eventPhase, self.magnification) = (kind, window, point, key, characters, modifiers, phase, magnification)
-    }
-}
-
 final class PortableMenuTests: HeldMotionTestCase {
     private static let source = """
     state items = []

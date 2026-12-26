@@ -4,13 +4,13 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class VanishedControlTests: XCTestCase {
-    private let size = CGSize(width: 200, height: 100)
+final class VanishedControlTests: ScreenTestCase {
+    override var size: CGSize { CGSize(width: 200, height: 100) }
+    override var holdsClock: Bool { true }
     private let ways = ["removed", "removed parent", "hidden", "hidden parent"]
-    private var events: [String] = []
 
     private func open(_ control: String) throws -> Screen {
-        let screen = try Screen(document: LoomCompiler.compile("""
+        try super.open("""
         state gone = ""
         state days = [1704067200.0, 1704153600.0, 1704240000.0]
         state series = [["id": "a", "name": "A", "values": [1.0, 3.0, 2.0]]]
@@ -21,12 +21,7 @@ final class VanishedControlTests: XCTestCase {
                 }.hidden(gone == "hidden parent").busy(gone == "busy")
             }
         }
-        """), title: "", size: size, state: [:])
-        screen.clock.uptime = { 0 }
-        screen.hear { [unowned self] name, _ in events.append(name) }
-        events = []
-        screen.frame(size, scale: 1, time: 0)
-        return screen
+        """)
     }
 
     private func change(_ screen: Screen, to gone: String, at time: Double) {

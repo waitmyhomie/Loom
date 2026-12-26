@@ -243,3 +243,19 @@ extension XCTestCase {
         return folder
     }
 }
+
+final class DesktopInputEvent: LoomInputEvent {
+    let eventKind: LoomEventKind, eventWindow: LoomHostWindow? = nil
+    let eventPhase: LoomEventPhase, eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
+    let rawScrollDelta = (x: 0.0, y: 0.0, count: 0)
+    let timestamp: TimeInterval, locationInWindow: CGPoint
+    let eventNumber = 0, clickCount: Int
+    let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat, scrollingDeltaY: CGFloat = 0, magnification: CGFloat = 0
+    let hasPreciseScrollingDeltas: Bool, isDirectionInvertedFromDevice = false, isARepeat = false
+    let rotation: Float = 0, keyCode: UInt16 = 0
+    let characters: String? = nil, charactersIgnoringModifiers: String? = nil
+
+    init(_ kind: LoomEventKind, at point: CGPoint, clickCount: Int = 1, dx: CGFloat = 0, phase: LoomEventPhase = [], precise: Bool = false, time: TimeInterval = LoomHostMotion.now()) {
+        (eventKind, locationInWindow, self.clickCount, scrollingDeltaX, eventPhase, hasPreciseScrollingDeltas, timestamp) = (kind, point, clickCount, dx, phase, precise, time)
+    }
+}

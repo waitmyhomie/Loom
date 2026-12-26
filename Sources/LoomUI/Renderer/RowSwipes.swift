@@ -175,8 +175,8 @@ final class RowSwipes {
             if swipe.run.lift(at: swipe.run.samples.translation, sampledAt: now, now: now, cancelled: cancelled, animated: !reducesMotion()), let option = swipe.primary { deliver(swipe, option) }
         case let .drag(drag): drag.finish(cancelled: cancelled, at: now, perform: perform)
         case let .view(e, moved):
-            guard !cancelled, abs(moved) > 50, !e.style.disabled, let action = e.style.onSwipe else { return }
-            perform(action, e, [.int((moved > 0) != e.rightToLeft ? -1 : 1)])
+            guard !cancelled, let hit = LoomViewSwipe.triggered(e, dx: moved) else { return }
+            perform(hit.action, e, [.int(hit.direction)])
         }
     }
 

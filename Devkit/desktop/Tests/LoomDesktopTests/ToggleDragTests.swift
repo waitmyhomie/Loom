@@ -4,17 +4,8 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class ToggleDragTests: XCTestCase {
-    private let size = CGSize(width: 44, height: 24)
-    private var events: [String] = []
-
-    private func open(_ source: String, size: CGSize? = nil, rightToLeft: Bool = false) throws -> Screen {
-        let size = size ?? self.size
-        let screen = try Screen(document: LoomCompiler.compile(source), title: "", size: size, state: [:], rightToLeft: rightToLeft)
-        screen.hear { name, args in self.events.append(([name] + args.map(\.text)).joined(separator: " ")) }
-        screen.frame(size, scale: 1, time: 0)
-        return screen
-    }
+final class ToggleDragTests: ScreenTestCase {
+    override var size: CGSize { CGSize(width: 44, height: 24) }
 
     private func drag(_ screen: Screen, from x: CGFloat, by steps: CGFloat...) -> [String] {
         events = []

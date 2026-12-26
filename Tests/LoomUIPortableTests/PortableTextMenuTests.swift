@@ -14,12 +14,7 @@ final class PortableTextMenuTests: XCTestCase {
             [LoomSurfaceTextStyle(NSRange(location: 0, length: 5), font: .systemFont(ofSize: 20), underline: true, strikethrough: false), LoomSurfaceTextStyle(NSRange(location: 6, length: 5), link: "loom:there")]
         }
 
-        init(_ request: LoomViewSurfaceRequest) { super.init(request, measurer: LoomMeasurer(), maximumElements: request.context.maximumElements) }
-    }
-
-    private final class LoomMeasurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 50, height: 10) }
-        func imageSize(_ element: Element) -> CGSize { .zero }
+        init(_ request: LoomViewSurfaceRequest) { super.init(request, measurer: FixedTextMeasurer(text: CGSize(width: 50, height: 10)), maximumElements: request.context.maximumElements) }
     }
 
     private let makeSurface = LoomView.makeSurface

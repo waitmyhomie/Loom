@@ -334,7 +334,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     public internal(set) var isPlacingMinimalReveal = false
     var pendingRevealScheduled = false
     private var minimalRevealAlignment: LoomMinimalRevealAlignment?
-    weak var swipeTarget: Element?
+    var viewSwipe = LoomViewSwipe()
     var pointerLockState: LoomPointerLock?
     public var inputCaptureHint: String?
     var captureHintPill: LoomCaptureHintPill?
@@ -347,7 +347,6 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     public internal(set) var windowOverlays: [LoomWindowOverlay] = []
     var keyframeMirrors: [LoomKeyframeMirror] = []
     var pendingChildViews = LoomPendingChildren<LoomChildDocumentControl>()
-    var swipeDeltaX: CGFloat = 0
     var frameClock: LoomFrameClock?
     private(set) var fields: [ObjectIdentifier: NSTextField] = [:]
     private var multilineFields: Set<ObjectIdentifier> = []
@@ -4122,35 +4121,11 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     }
 
     func swipeScrollWheel(_ event: LoomInputEvent, at p: CGPoint) -> Bool {
-        switch event.eventPhase {
-        case .began:
-            swipeDeltaX = 0
-            let vertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
-            swipeTarget = vertical ? nil : hit(runtime.root, p, { $0.style.onSwipe != nil && !$0.style.disabled })?.0
-            return swipeTarget != nil && event.scrollingDeltaY == 0
-        case .changed:
-            guard swipeTarget != nil else { return false }
-            if swipeDeltaX == 0, abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-                swipeTarget = nil
-                return false
-            }
-            swipeDeltaX += event.scrollingDeltaX
-            return swipeDeltaX != 0
-        case .ended:
-            guard let e = swipeTarget else { return false }
-            swipeTarget = nil
-            let dx = swipeDeltaX
-            swipeDeltaX = 0
-            guard abs(dx) > 50, !e.style.disabled, let action = e.style.onSwipe else { return true }
-            runtime.perform(action: action, on: e, arguments: [.int((dx > 0) != e.rightToLeft ? -1 : 1)])
-            return true
-        case .cancelled:
-            swipeTarget = nil
-            swipeDeltaX = 0
-            return false
-        default:
-            return false
+        let result = viewSwipe.wheel(phase: event.eventPhase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY) {
+            hit(runtime.root, p, LoomViewSwipe.takes)?.0
         }
+        if let (e, action, direction) = result.fired { runtime.perform(action: action, on: e, arguments: [.int(direction)]) }
+        return result.consumed
     }
 
     private let warmQueue = DispatchQueue(label: "loom.text.warm", qos: .userInitiated)
@@ -5788,7 +5763,7 @@ extension LoomView {
         guard let e = contextMenuElement(at: p) else { return false }
         if e.opensMenu { return openMenu(e, event: event) }
         if openTextMenu(e, event: event, at: p) { return true }
-        guard let target = e.menuOwner else { return false }
+        guard let target = e.menuOwner, !(target.style.yieldsToControls && controlAbove(target, at: p, scrollOnly: false)) else { return false }
         return openMenu(target, event: event)
     }
 }

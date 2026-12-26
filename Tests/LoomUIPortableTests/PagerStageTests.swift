@@ -5,13 +5,8 @@ import XCTest
 
 final class PagerStageTests: XCTestCase {
     private final class Stage: PagerStage, LoomRuntimeDelegate {
-        private final class Measurer: TextMeasurer {
-            func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { .zero }
-            func imageSize(_ element: Element) -> CGSize { .zero }
-        }
-
         let runtime: LoomRuntime
-        let engine = LayoutEngine(measurer: Measurer())
+        let engine = LayoutEngine(measurer: ZeroTextMeasurer())
         var size = CGSize(width: 200, height: 100)
         var held: [Element] = []
         var log: [String] = []
@@ -452,10 +447,6 @@ final class PagerStageTests: XCTestCase {
 
 final class HorizontalSwipeOwnerTests: XCTestCase {
     private func elements() throws -> (strip: Element, short: Element, pager: Element, row: Element, plain: Element) {
-        final class Measurer: TextMeasurer {
-            func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { .zero }
-            func imageSize(_ element: Element) -> CGSize { .zero }
-        }
         let runtime = LoomRuntime(document: try LoomCompiler.compile("""
         VStack(spacing: 0) {
             ScrollView(.horizontal) { Rect().frame(width: 300, height: 20) }.fillWidth()
@@ -465,7 +456,7 @@ final class HorizontalSwipeOwnerTests: XCTestCase {
             Rect().frame(height: 20)
         }.fillWidth()
         """))
-        LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 200, height: 200))
+        LayoutEngine(measurer: ZeroTextMeasurer()).layout(runtime.root, in: CGSize(width: 200, height: 200))
         let views = runtime.root.layoutChildren
         return (views[0], views[1], views[2], views[3], views[4])
     }

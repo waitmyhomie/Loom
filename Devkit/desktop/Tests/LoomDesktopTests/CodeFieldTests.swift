@@ -4,15 +4,12 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class CodeFieldTests: XCTestCase {
-    private let size = CGSize(width: 300, height: 120)
-    private var events: [String] = []
+final class CodeFieldTests: DesktopTextTestCase {
+    override var size: CGSize { CGSize(width: 300, height: 120) }
     private var beeps = 0
-    private var time = 0.0
 
     override func setUp() {
         super.setUp()
-        prepareDesktopText()
         (events, beeps, time) = ([], 0, 0)
         let beep = Screen.beep
         Screen.beep = { [weak self] in self?.beeps += 1 }
@@ -20,7 +17,7 @@ final class CodeFieldTests: XCTestCase {
     }
 
     private func open(_ code: String, outside: String = "", rightToLeft: Bool = false) throws -> (screen: Screen, field: Element) {
-        let screen = try Screen(document: LoomCompiler.compile("""
+        let screen = try make("""
         state code = "\(code)"
         state name = ""
         state locked = false
@@ -29,8 +26,7 @@ final class CodeFieldTests: XCTestCase {
                 .onChange { emit("edit", newValue.kind, newValue.code) }.onTap { emit("submit", code) }
             TextField("Name", text: $name).id("name").frame(width: 200, height: 40)
         }\(outside)
-        """), title: "", size: size, state: [:], rightToLeft: rightToLeft)
-        screen.hear { [weak self] name, args in self?.events.append(([name] + args.map(\.text)).joined(separator: " ")) }
+        """, rightToLeft: rightToLeft)
         screen.frame(size, scale: 1, time: time)
         return (screen, try XCTUnwrap(screen.element(withId: "code")))
     }

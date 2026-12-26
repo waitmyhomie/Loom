@@ -5,11 +5,6 @@ import LoomCompiler
 import XCTest
 
 final class FlattenRulesTests: XCTestCase {
-    private final class Measurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 10, height: 10) }
-        func imageSize(_ element: Element) -> CGSize { CGSize(width: 10, height: 10) }
-    }
-
     private func check(_ sources: [String], _ expected: Bool, line: UInt = #line, _ rule: (Element) -> Bool) throws {
         for source in sources { XCTAssertEqual(try root(source, rule), expected, source, line: line) }
     }
@@ -53,7 +48,7 @@ final class FlattenRulesTests: XCTestCase {
         let runtime = LoomRuntime(document: try LoomCompiler.compile("ScrollView { \(container) { for n in [1] key n { \(cell) } } }"), trust: .app)
         for rows in runtime.lazyForEaches { runtime.realize(rows, row: 0) }
         _ = runtime.flush()
-        LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 200, height: 400))
+        LayoutEngine(measurer: FixedTextMeasurer(text: CGSize(width: 10, height: 10), image: CGSize(width: 10, height: 10))).layout(runtime.root, in: CGSize(width: 200, height: 400))
         func find(_ e: Element) -> Element? { e.style.id == "cell" ? e : e.children.lazy.compactMap(find).first }
         return try withExtendedLifetime(runtime) { Flattener.textCellKind(try XCTUnwrap(find(XCTUnwrap(runtime.root)), cell), margin: margin) { $0 != .token("surface") } }
     }

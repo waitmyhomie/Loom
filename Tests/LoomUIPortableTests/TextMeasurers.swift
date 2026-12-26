@@ -7,6 +7,8 @@ final class ZeroTextMeasurer: TextMeasurer {
 }
 
 final class FixedTextMeasurer: TextMeasurer {
-    func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 40, height: 10) }
-    func imageSize(_ element: Element) -> CGSize { .zero }
+    let text: CGSize, image: CGSize
+    init(text: CGSize = CGSize(width: 40, height: 10), image: CGSize = .zero) { (self.text, self.image) = (text, image) }
+    func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { text }
+    func imageSize(_ element: Element) -> CGSize { image }
 }

@@ -4,11 +4,6 @@ import LoomCore
 import XCTest
 
 final class FlatStylesTests: XCTestCase {
-    private final class Measurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 10, height: 10) }
-        func imageSize(_ element: Element) -> CGSize { CGSize(width: 10, height: 10) }
-    }
-
     private func isFlat(_ source: String, scope: Flattener.Scope = .row, drawsItself: (Element) -> Bool = { _ in false }) throws -> Bool {
         try root(source) { Flattener.hasFlatStyles($0, scope: scope, drawsItself: drawsItself) }
     }
@@ -44,7 +39,7 @@ final class FlatStylesTests: XCTestCase {
         for (picture, flat) in [(#"Image("back")"#, true), (#"Image("back").flipsForRightToLeft()"#, false)] {
             try root("HStack { " + picture + " }") { row in
                 XCTAssertTrue(Flattener.hasFlatStyles(row, scope: .row) { _ in false })
-                let engine = LayoutEngine(measurer: Measurer())
+                let engine = LayoutEngine(measurer: FixedTextMeasurer(text: CGSize(width: 10, height: 10), image: CGSize(width: 10, height: 10)))
                 engine.rightToLeft = true
                 engine.layout(row, in: CGSize(width: 100, height: 40))
                 XCTAssertEqual(Flattener.hasFlatStyles(row, scope: .row) { _ in false }, flat, picture)

@@ -66,6 +66,27 @@ final class PressTests: DesktopTextTestCase {
         XCTAssertEqual(events, [])
         screen.down(CGPoint(x: 100, y: 100), button: 1, clicks: 1, modifiers: 0)
         XCTAssertEqual(events, ["menu"])
+
+        prepareDesktopText()
+        let nested = try open("""
+        state text = "hello"
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading) {
+                    Text("Copyable").selectable().frame(width: 200, height: 100)
+                }.frame(width: 200, height: 100).onMenu { emit("rowMenu") }.yieldsToControls()
+                Rect().frame(width: 80, height: 40).onTap { emit("tap") }
+            }.frame(width: 200, height: 100)
+            TextField(text: $text).frame(width: 120, height: 40).yieldsToControls()
+            Spacer()
+        }.frame(width: 200, height: 200)
+        """, size: size)
+        nested.down(CGPoint(x: 20, y: 20), button: 1, clicks: 1, modifiers: 0)
+        XCTAssertEqual(events, [])
+        nested.down(CGPoint(x: 150, y: 20), button: 1, clicks: 1, modifiers: 0)
+        XCTAssertEqual(events, ["rowMenu"])
+        nested.down(CGPoint(x: 20, y: 120), button: 1, clicks: 1, modifiers: 0)
+        XCTAssertNotNil(nested.openMenu)
     }
 
     func testADoubleTapOrPressOnlyViewDoesNotSwallowTheTapAroundIt() throws {

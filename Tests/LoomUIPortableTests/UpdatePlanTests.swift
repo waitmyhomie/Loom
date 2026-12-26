@@ -4,18 +4,13 @@ import LoomCompiler
 import XCTest
 
 final class UpdatePlanTests: XCTestCase {
-    private final class Measurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { CGSize(width: 40, height: 16) }
-        func imageSize(_ element: Element) -> CGSize { .zero }
-    }
-
     private var runtime: LoomRuntime!
     private let curve = LoomCurve(kind: .timing("easeIn"), duration: 0.3, delay: 0)
 
     private func update(_ source: String, _ name: String, _ value: Value) throws -> UpdateResult {
         runtime = LoomRuntime(document: try LoomCompiler.compile(source))
         _ = runtime.flush()
-        LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 200, height: 200))
+        LayoutEngine(measurer: FixedTextMeasurer(text: CGSize(width: 40, height: 16))).layout(runtime.root, in: CGSize(width: 200, height: 200))
         settle(runtime.root)
         runtime.set(name, value)
         return runtime.flush()

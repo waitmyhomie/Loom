@@ -4,21 +4,18 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class LiveScrollTests: XCTestCase {
-    private let size = CGSize(width: 200, height: 200)
+final class LiveScrollTests: ScreenTestCase {
     private let point = CGPoint(x: 100, y: 100)
-    private var events: [String] = []
     private var now = 0.0
 
     private func open(_ height: Int = 1000) throws -> Screen {
-        let screen = try Screen(document: LoomCompiler.compile("""
+        let screen = try make("""
         import scroll
         on liveScroll(phase, y, id, t) { emit("live", phase, y, id == nil ? "none" : id, t) }
         on jump() { scroll.toOffset("feed", 300, false) }
         ScrollView { Rect().frame(width: 200, height: \(height)) }.fillWidth().fillHeight().id("feed")
-        """), title: "", size: size, state: [:])
+        """)
         now = 0
-        events = []
         screen.clock.uptime = { [unowned self] in self.now }
         screen.hear { _, arguments in self.events.append(arguments.map(\.text).joined(separator: " ")) }
         frame(screen, at: 0)

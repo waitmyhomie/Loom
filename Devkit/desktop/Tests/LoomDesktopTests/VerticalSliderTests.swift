@@ -4,15 +4,14 @@ import LoomCompiler
 import LoomCore
 import XCTest
 
-final class VerticalSliderTests: XCTestCase {
-    private let size = CGSize(width: 60, height: 100)
+final class VerticalSliderTests: ScreenTestCase {
+    override var size: CGSize { CGSize(width: 60, height: 100) }
     private var values: [Double] = []
 
     private func open(_ body: String, value: Double) throws -> Screen {
-        let screen = try Screen(document: LoomCompiler.compile("state v = \(value)\n\(body)"), title: "", size: size, state: [:])
+        let screen = try open("state v = \(value)\n\(body)")
         values = []
         screen.hear { _, arguments in self.values += arguments.compactMap(\.asDouble) }
-        screen.frame(size, scale: 1, time: 0)
         return screen
     }
 
