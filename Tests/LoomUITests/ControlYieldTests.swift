@@ -104,6 +104,14 @@ final class ControlYieldTests: LoomUITestCase {
         XCTAssertEqual(view.contextMenuElement(at: empty)?.style.id, "surface")
         let plain = try hostedView(source.replacingOccurrences(of: "YIELDS", with: "false"))
         XCTAssertEqual(plain.contextMenuElement(at: control)?.style.id, "surface")
+        let text = try hostedView("""
+        ZStack(alignment: .topLeading) {
+            VStack { Text("Copyable").selectable().frame(width: 400, height: 300) }.onMenu { }.yieldsToControls()
+            Rect().frame(width: 80, height: 60).margin(leading: 100, top: 50).onTap { }
+        }
+        """)
+        XCTAssertFalse(text.openContextMenu(NSEvent(), at: control))
+        XCTAssertTrue(text.openContextMenu(NSEvent(), at: empty))
     }
 
     func testAnElementCanDeclineKeyboardFocusForPressesOnIt() throws {
