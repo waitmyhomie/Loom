@@ -27,6 +27,7 @@ fn handle(window: &Window) -> Option<u64> {
 }
 
 pub fn report(window: &Window) {
+    super::taskbar::changed(false);
     if let Some(changed) = CHANGED.get()
         && let Some(handle) = handle(window)
     {
@@ -42,6 +43,7 @@ pub fn opened(id: u32, window: &Window) {
 
 pub fn closed(id: u32) {
     HANDLES.with_borrow_mut(|handles| handles.remove(&id));
+    super::taskbar::changed(false);
 }
 
 pub fn is_open(window: u64) -> bool {

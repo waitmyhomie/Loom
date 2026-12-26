@@ -1,4 +1,4 @@
-use super::{stay, window_icon::square};
+use super::{stay, taskbar, window_icon::square};
 use gpui::App;
 use image::RgbaImage;
 use safer_ffi::prelude::*;
@@ -15,8 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 use winsafe::{
-    AnyResult, AtomStr, BmpPtrStr, GetSystemMetricsForDpi, HBITMAP, HINSTANCE, HIMAGELIST, HMENU, HWND, IdIdiStr, IdMenu, NOTIFYICONDATA, POINT, SIZE,
-    Shell_NotifyIcon, SysResult, co,
+    AnyResult, AtomStr, BmpPtrStr, GetSystemMetricsForDpi, HBITMAP, HIMAGELIST, HINSTANCE, HMENU, HPROCESS, HWND, IdIdiStr, IdMenu, NOTIFYICONDATA, POINT, RegisterWindowMessage,
+    SIZE, Shell_NotifyIcon, SysResult, co,
     guard::DestroyIconGuard,
     gui::{WindowMain, WindowMainOpts},
     prelude::*,
@@ -41,8 +41,8 @@ const CALLBACK: co::WM = co::WM::APP;
 const VERSION: u32 = 4;
 const SELECT: u32 = 0x400;
 const KEY_SELECT: u32 = 0x401;
-const POLL: usize = 1;
-const POLL_INTERVAL: u32 = 1000;
+const RETRY: usize = 1;
+const RETRY_INTERVAL: u32 = 1000;
 const REPEAT: Duration = Duration::from_millis(100);
 const WAIT: Duration = Duration::from_secs(5);
 const TOOLTIP_UNITS: usize = 127;
@@ -330,12 +330,24 @@ struct Registered {
     icon: DestroyIconGuard,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Shell {
+    window: (usize, u32),
+    dpi: u32,
+}
+
 #[derive(Default)]
 struct Tray {
     items: HashMap<u32, Registered>,
     lost: HashSet<u32>,
-    shell: Option<HWND>,
-    dpi: u32,
+    shell: Option<Shell>,
+    watched: Option<u32>,
+    poll_for_shell: bool,
+    broadcast_pending: bool,
+    retrying: bool,
+    #[cfg(test)]
+    ticks: usize,
+    size: (u32, u32),
     debounce: Debounce,
 }
 
@@ -374,38 +386,57 @@ fn put(id: u32, registered: Registered) {
     TRAY.with_borrow_mut(|tray| tray.items.insert(id, registered));
 }
 
-fn report() {
-    stay::icon_shown(TRAY.with_borrow(|tray| tray.items.keys().any(|id| !tray.lost.contains(id))));
+fn report(owner: &HWND) {
+    TRAY.with_borrow_mut(|tray| {
+        let retry = if tray.shell.is_some() { !tray.lost.is_empty() } else { tray.poll_for_shell };
+        if retry && !tray.retrying {
+            tray.retrying = owner.SetTimer(RETRY, RETRY_INTERVAL, None).is_ok();
+        } else if !retry && tray.retrying {
+            let _ = owner.KillTimer(RETRY);
+            tray.retrying = false;
+        }
+        let shown = tray.items.len() > tray.lost.len();
+        if (shown || tray.poll_for_shell) && tray.watched.is_none() {
+            tray.watched = tray.shell.and_then(|shell| watch_process(shell.window.1));
+        }
+        stay::icon_shown(shown && tray.watched.is_some());
+    });
 }
 
-fn show(owner: &HWND, id: u32, mut item: Registered) {
-    let shown = notify(co::NIM::ADD, owner, id, Some(&item.tip), Some(&mut item.icon)) && notify(co::NIM::SETVERSION, owner, id, None, None);
-    if !shown {
+fn show(owner: &HWND, id: u32, mut item: Registered, message: co::NIM) {
+    if message == co::NIM::MODIFY && TRAY.with_borrow(|tray| tray.lost.contains(&id)) {
+        return put(id, item);
+    }
+    let present = TRAY.with_borrow(|tray| tray.shell.is_some());
+    let shown = present && notify(message, owner, id, Some(&item.tip), Some(&mut item.icon)) && (message == co::NIM::MODIFY || notify(co::NIM::SETVERSION, owner, id, None, None));
+    if present && !shown {
         notify(co::NIM::DELETE, owner, id, None, None);
     }
     put(id, item);
     TRAY.with_borrow_mut(|tray| if shown { tray.lost.remove(&id) } else { tray.lost.insert(id) });
-    report();
+    report(owner);
 }
 
 fn show_lost(owner: &HWND) {
     let ids: Vec<u32> = TRAY.with_borrow(|tray| tray.lost.iter().copied().collect());
     for id in ids {
         if let Some(item) = taken(id) {
-            show(owner, id, item);
+            show(owner, id, item, co::NIM::ADD);
         }
     }
 }
 
 fn add(owner: &HWND, id: u32, staged: Staged) {
-    if let Some(previous) = taken(id) {
-        drop(previous);
-        notify(co::NIM::DELETE, owner, id, None, None);
+    remove(owner, id);
+    if TRAY.with_borrow(|tray| tray.items.is_empty()) {
+        shell_changed(owner);
+    } else {
+        refresh(owner);
     }
     let dpi = dpi_of(owner);
-    let Some(icon) = icon(staged.icon.as_deref(), dpi) else { return report() };
-    TRAY.with_borrow_mut(|tray| tray.dpi = dpi);
-    show(owner, id, Registered { name: staged.icon, tip: tooltip(&staged.tooltip), layout: Layout::new(&staged.entries), icon });
+    let Some(icon) = icon(staged.icon.as_deref(), dpi) else { return };
+    let item = Registered { name: staged.icon, tip: tooltip(&staged.tooltip), layout: Layout::new(&staged.entries), icon };
+    show(owner, id, item, co::NIM::ADD);
 }
 
 fn modify(owner: &HWND, id: u32, staged: Staged) {
@@ -419,14 +450,15 @@ fn modify(owner: &HWND, id: u32, staged: Staged) {
     }
     item.tip = tooltip(&staged.tooltip);
     item.layout = Layout::new(&staged.entries);
-    notify(co::NIM::MODIFY, owner, id, Some(&item.tip), Some(&mut item.icon));
-    put(id, item);
+    show(owner, id, item, co::NIM::MODIFY);
 }
 
 fn remove(owner: &HWND, id: u32) {
     if taken(id).is_some() {
-        notify(co::NIM::DELETE, owner, id, None, None);
-        report();
+        if !TRAY.with_borrow_mut(|tray| tray.lost.remove(&id)) {
+            notify(co::NIM::DELETE, owner, id, None, None);
+        }
+        report(owner);
     }
 }
 
@@ -467,13 +499,34 @@ fn receive(owner: &HWND, wparam: usize, lparam: isize) {
     }
 }
 
-fn shell_window() -> Option<HWND> {
+pub(super) fn shell_window() -> Option<HWND> {
     HWND::FindWindow(Some(AtomStr::from_str(SHELL)), None).ok().flatten()
+}
+
+fn watch_process(pid: u32) -> Option<u32> {
+    if pid == std::process::id() {
+        return Some(pid);
+    }
+    let process = HPROCESS::OpenProcess(co::PROCESS::SYNCHRONIZE, false, pid).ok()?;
+    thread::Builder::new()
+        .name("loom-taskbar".into())
+        .spawn(move || {
+            if process.WaitForSingleObject(None) == Ok(co::WAIT::OBJECT_0) {
+                on_tray(move |owner| {
+                    if TRAY.with_borrow(|tray| tray.watched == Some(pid)) {
+                        shell_changed(owner);
+                    }
+                });
+            }
+        })
+        .ok()?;
+    Some(pid)
 }
 
 fn refresh(owner: &HWND) {
     let dpi = dpi_of(owner);
-    if TRAY.with_borrow_mut(|tray| std::mem::replace(&mut tray.dpi, dpi)) == dpi {
+    let size = (dpi, icon_side(dpi));
+    if TRAY.with_borrow_mut(|tray| std::mem::replace(&mut tray.size, size)) == size {
         return;
     }
     let ids: Vec<u32> = TRAY.with_borrow(|tray| tray.items.keys().copied().collect());
@@ -481,34 +534,59 @@ fn refresh(owner: &HWND) {
         if let Some(mut item) = taken(id) {
             if let Some(icon) = icon(item.name.as_deref(), dpi) {
                 item.icon = icon;
-                notify(co::NIM::MODIFY, owner, id, Some(&item.tip), Some(&mut item.icon));
+                show(owner, id, item, co::NIM::MODIFY);
+            } else {
+                put(id, item);
             }
-            put(id, item);
         }
     }
 }
 
-fn poll(owner: &HWND) {
-    let now = shell_window();
-    let before = TRAY.with_borrow_mut(|tray| std::mem::replace(&mut tray.shell, now.as_ref().map(|window| window.GetAncestor(co::GA::ROOT).unwrap_or(HWND::NULL))));
-    let changed = match (&before, &now) {
-        (Some(old), Some(new)) => old != new,
-        (None, None) => false,
-        _ => true,
-    };
-    if changed {
-        TRAY.with_borrow_mut(|tray| tray.lost = tray.items.keys().copied().collect());
-        report();
-        if before.is_some() {
-            emit(LOST, 0, 0);
+fn current_shell() -> Option<Shell> {
+    let window = shell_window()?;
+    let pid = window.GetWindowThreadProcessId().1;
+    (pid != 0).then(|| Shell { window: (window.ptr() as usize, pid), dpi: window.GetDpiForWindow() })
+}
+
+fn shell_changed(owner: &HWND) {
+    follow(owner, current_shell());
+}
+
+fn follow(owner: &HWND, now: Option<Shell>) {
+    let before = TRAY.with_borrow_mut(|tray| std::mem::replace(&mut tray.shell, now));
+    if before.map(|shell| shell.window) != now.map(|shell| shell.window) {
+        TRAY.with_borrow_mut(|tray| {
+            tray.lost = tray.items.keys().copied().collect();
+            if tray.watched != now.map(|shell| shell.window.1) {
+                tray.watched = None;
+            }
+        });
+        report(owner);
+        if TRAY.with_borrow(|tray| !tray.items.is_empty()) {
+            if before.is_some() {
+                emit(LOST, 0, 0);
+            }
+            if now.is_some() {
+                emit(TASKBAR, 0, 0);
+            }
         }
-        if now.is_some() {
-            emit(TASKBAR, 0, 0);
-        }
-    } else if now.is_some() {
-        show_lost(owner);
     }
     refresh(owner);
+    if now.is_some() && now != before {
+        taskbar::changed(true);
+    }
+}
+
+fn taskbar_created() {
+    let now = current_shell();
+    if TRAY.with_borrow(|tray| tray.broadcast_pending || tray.shell == now) {
+        return;
+    }
+    let pending = on_tray(|owner| {
+        shell_changed(owner);
+        TRAY.with_borrow_mut(|tray| tray.broadcast_pending = false);
+    });
+    TRAY.with_borrow_mut(|tray| tray.broadcast_pending = pending);
 }
 
 fn run(ready: Sender<WindowMain>) -> AnyResult<()> {
@@ -520,10 +598,12 @@ fn run(ready: Sender<WindowMain>) -> AnyResult<()> {
         size: (0, 0),
         ..Default::default()
     });
-    let (created, called, polled) = (window.clone(), window.clone(), window.clone());
+    let broadcast = loom_win32_shell::session::on_broadcast(RegisterWindowMessage("TaskbarCreated")?, taskbar_created)?;
+    TRAY.with_borrow_mut(|tray| tray.poll_for_shell = !broadcast);
+    let (created, called) = (window.clone(), window.clone());
     window.on().wm_create(move |_| {
-        TRAY.with_borrow_mut(|tray| tray.shell = shell_window());
-        created.hwnd().SetTimer(POLL, POLL_INTERVAL, None)?;
+        shell_changed(created.hwnd());
+        report(created.hwnd());
         let _ = ready.send(created.clone());
         Ok(0)
     });
@@ -531,8 +611,21 @@ fn run(ready: Sender<WindowMain>) -> AnyResult<()> {
         receive(called.hwnd(), message.wparam, message.lparam);
         Ok(0)
     });
-    window.on().wm_timer(POLL, move || {
-        poll(polled.hwnd());
+    for message in [co::WM::DPICHANGED, co::WM::DISPLAYCHANGE, co::WM::WININICHANGE] {
+        window.on().wm(message, |_| {
+            on_tray(refresh);
+            Ok(0)
+        });
+    }
+    window.on().wm_timer(RETRY, || {
+        #[cfg(test)]
+        TRAY.with_borrow_mut(|tray| tray.ticks += 1);
+        on_tray(|owner| {
+            shell_changed(owner);
+            if TRAY.with_borrow(|tray| tray.shell.is_some()) {
+                show_lost(owner);
+            }
+        });
         Ok(())
     });
     let result = window.run_main(Some(co::SW::HIDE)).map(|_| ());
@@ -550,8 +643,7 @@ fn serve(window: WindowMain, queue: Receiver<Work>) {
     }
 }
 
-fn connect(event: Event) -> bool {
-    *lock(&EVENT) = Some(event);
+pub(super) fn ensure_host() -> bool {
     let mut host = lock(&HOST);
     if host.is_some() {
         return true;
@@ -594,7 +686,8 @@ fn shutdown() {
 
 #[ffi_export]
 pub fn loom_notify_icon_connect(event: extern "C" fn(u32, u32, u32)) -> bool {
-    connect(event)
+    *lock(&EVENT) = Some(event);
+    ensure_host()
 }
 
 #[ffi_export]
@@ -839,6 +932,7 @@ mod tests {
 
     fn with_taskbar(answer: isize, busy: Duration, test: impl FnOnce(&Receiver<isize>)) {
         let _turn = lock(&TURN);
+        let _guard = super::super::media::tests::exclusive();
         let _desktop = enter_hidden_desktop();
         *lock(&ANSWER) = (answer, busy);
         let ((ready, wait), (asked, asks)) = (mpsc::channel(), mpsc::channel());
@@ -848,7 +942,7 @@ mod tests {
             taskbar(shell, asked);
         });
         let bar_window = wait.recv_timeout(WAIT).unwrap();
-        thread::spawn(move || {
+        let host = thread::spawn(move || {
             let _desktop = enter_hidden_desktop();
             run(ready).unwrap();
         });
@@ -859,17 +953,134 @@ mod tests {
             serve(window, queue);
         });
         *lock(&HOST) = Some(work);
-        test(&asks);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&asks)));
         *lock(&ANSWER) = (1, Duration::ZERO);
         shutdown();
+        host.join().unwrap();
+        lock(&EVENT).take();
         bar_window.close();
         bar.join().unwrap();
+        if let Err(error) = result {
+            std::panic::resume_unwind(error);
+        }
     }
 
     fn is_shown(id: u32) -> bool {
         let (done, wait) = mpsc::channel();
         assert!(on_tray(move |_| done.send(TRAY.with_borrow(|tray| tray.items.contains_key(&id) && !tray.lost.contains(&id))).unwrap()));
         wait.recv_timeout(WAIT).unwrap()
+    }
+
+    fn tray_state() -> (usize, usize) {
+        let (done, wait) = mpsc::channel();
+        assert!(on_tray(move |_| {
+            done.send(TRAY.with_borrow(|tray| (tray.ticks, tray.lost.len()))).unwrap();
+        }));
+        wait.recv_timeout(WAIT).unwrap()
+    }
+
+    fn assert_quiet() {
+        let before = tray_state();
+        thread::sleep(Duration::from_millis(1300));
+        assert_eq!(tray_state(), before);
+        assert_eq!(before.1, 0);
+    }
+
+    #[test]
+    fn losing_the_shell_then_getting_it_back_restores_both_icons() {
+        static EVENTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+        extern "C" fn event(kind: u32, _: u32, _: u32) {
+            lock(&EVENTS).push(kind);
+        }
+        with_taskbar(1, Duration::ZERO, |_| {
+            *lock(&EVENT) = Some(event);
+            assert!(loom_notify_icon_add(1));
+            assert!(is_shown(1));
+            assert!(on_tray(|owner| follow(owner, None)));
+            assert!(!is_shown(1));
+            assert!(loom_notify_icon_add(2));
+            assert!(!is_shown(2));
+            assert_eq!(tray_state(), (0, 2));
+            thread::sleep(Duration::from_millis(1300));
+            assert_eq!(tray_state(), (0, 2));
+            assert!(on_tray(|_| taskbar_created()));
+            wait_for_icon(1);
+            assert!(is_shown(2));
+            assert_eq!(*lock(&EVENTS), [LOST, TASKBAR]);
+            let (done, wait) = mpsc::channel();
+            assert!(on_tray(move |_| {
+                let quiet = (0..100).all(|_| {
+                    taskbar_created();
+                    !TRAY.with_borrow(|tray| tray.broadcast_pending)
+                });
+                let _ = done.send(quiet);
+            }));
+            assert!(wait.recv_timeout(WAIT).unwrap());
+            assert_quiet();
+
+            let (done, wait) = mpsc::channel();
+            assert!(on_tray(move |owner| {
+                TRAY.with_borrow_mut(|tray| tray.poll_for_shell = true);
+                follow(owner, None);
+                let _ = done.send(TRAY.with_borrow(|tray| tray.shell.is_none() && tray.retrying));
+            }));
+            assert!(wait.recv_timeout(WAIT).unwrap());
+            wait_for_icon(1);
+            assert!(is_shown(2));
+            assert_eq!(*lock(&EVENTS), [LOST, TASKBAR, LOST, TASKBAR]);
+            assert!(tray_state().0 > 0);
+            assert_quiet();
+        });
+    }
+
+    #[test]
+    fn a_refused_update_recovers_and_stops_retrying() {
+        with_taskbar(1, Duration::ZERO, |_| {
+            assert!(loom_notify_icon_add(1));
+            assert!(is_shown(1));
+            *lock(&ANSWER) = (0, Duration::ZERO);
+            assert!(loom_notify_icon_modify(1));
+            assert!(!is_shown(1));
+            *lock(&ANSWER) = (1, Duration::ZERO);
+            wait_for_icon(1);
+            assert_quiet();
+        });
+    }
+
+    fn wait_for_icon(id: u32) {
+        let start = Instant::now();
+        while !is_shown(id) && start.elapsed() < WAIT {
+            thread::sleep(REPEAT);
+        }
+        assert!(is_shown(id));
+    }
+
+    #[test]
+    fn a_shown_icon_and_an_empty_tray_have_no_timer() {
+        with_taskbar(1, Duration::ZERO, |_| {
+            assert!(loom_notify_icon_add(1));
+            assert!(is_shown(1));
+            assert_quiet();
+            loom_notify_icon_remove(1);
+            assert!(!is_shown(1));
+            assert_quiet();
+        });
+    }
+
+    #[test]
+    fn removing_the_last_refused_icon_stops_retries_and_allows_reuse() {
+        with_taskbar(0, Duration::ZERO, |_| {
+            assert!(loom_notify_icon_add(1));
+            assert!(loom_notify_icon_add(2));
+            assert_eq!(tray_state().1, 2);
+            loom_notify_icon_remove(1);
+            assert_eq!(tray_state().1, 1);
+            loom_notify_icon_remove(2);
+            assert_quiet();
+            *lock(&ANSWER) = (1, Duration::ZERO);
+            assert!(loom_notify_icon_add(1));
+            assert!(is_shown(1));
+        });
     }
 
     #[test]
@@ -879,11 +1090,8 @@ mod tests {
             assert_eq!(asks.recv_timeout(WAIT), Ok(0));
             assert!(!is_shown(1));
             *lock(&ANSWER) = (1, Duration::ZERO);
-            let start = Instant::now();
-            while !is_shown(1) && start.elapsed() < WAIT {
-                thread::sleep(REPEAT);
-            }
-            assert!(is_shown(1));
+            wait_for_icon(1);
+            assert_quiet();
         });
     }
 

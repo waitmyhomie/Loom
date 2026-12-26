@@ -20,8 +20,10 @@ use windows::{
             SystemServices::GUID_SESSION_DISPLAY_STATUS,
         },
         UI::WindowsAndMessaging::{
-            CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow,
-            DispatchMessageW, GetMessageW, KillTimer, MSG, PBT_POWERSETTINGCHANGE, PM_REMOVE,
+            CHANGEFILTERSTRUCT, ChangeWindowMessageFilterEx, CreateWindowExW,
+            DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow,
+            DispatchMessageW, GetMessageW, KillTimer, MSG, MSGFLT_ALLOW, MSGFLTINFO_STATUS,
+            PBT_POWERSETTINGCHANGE, PM_REMOVE,
             PeekMessageW, PostMessageW, RegisterClassW, SetTimer, WINDOW_STYLE, WM_APP, WM_CLOSE,
             WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_NOACTIVATE,
             WS_EX_TOOLWINDOW, WTS_CONSOLE_CONNECT, WTS_CONSOLE_DISCONNECT, WTS_SESSION_LOCK,
@@ -46,6 +48,26 @@ pub enum Event {
 
 thread_local! {
     static REPORT: OnceCell<Box<dyn Fn(Event)>> = const { OnceCell::new() };
+    static BROADCAST: OnceCell<(u32, fn())> = const { OnceCell::new() };
+}
+
+fn allow_message(window: HWND, message: u32) -> Result<MSGFLTINFO_STATUS> {
+    let mut filter = CHANGEFILTERSTRUCT {
+        cbSize: size_of::<CHANGEFILTERSTRUCT>() as u32,
+        ..Default::default()
+    };
+    unsafe { ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, Some(&mut filter))? };
+    Ok(filter.ExtStatus)
+}
+
+fn register_broadcast(window: HWND, message: u32, report: fn()) -> bool {
+    let allowed = allow_message(window, message).is_ok();
+    BROADCAST.with(|slot| _ = slot.set((message, report)));
+    allowed
+}
+
+pub fn on_broadcast(message: u32, report: fn()) -> Result<bool> {
+    Ok(register_broadcast(create()?, message, report))
 }
 
 fn report(event: Event) {
@@ -69,6 +91,12 @@ unsafe extern "system" fn receive(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if let Some((id, notify)) = BROADCAST.with(|slot| slot.get().copied())
+        && message == id
+    {
+        notify();
+        return LRESULT(0);
+    }
     match message {
         WM_WTSSESSION_CHANGE => report(Event::Session(wparam.0 as u32)),
         WM_POWERBROADCAST => {
@@ -296,7 +324,8 @@ mod tests {
             SystemServices::GUID_CONSOLE_DISPLAY_STATE,
         },
         UI::WindowsAndMessaging::{
-            GetWindowThreadProcessId, IsWindow, PBT_APMSUSPEND, PostThreadMessageW, SendMessageW,
+            GetWindowThreadProcessId, IsWindow, MSGFLTINFO_ALREADYALLOWED_FORWND, MSGFLTINFO_NONE,
+            PBT_APMSUSPEND, PostThreadMessageW, SendMessageW,
             WM_QUIT, WTS_REMOTE_CONNECT, WTS_REMOTE_DISCONNECT, WTS_SESSION_LOGON,
         },
     };
@@ -304,6 +333,19 @@ mod tests {
 
     const PATIENCE: Duration = Duration::from_secs(5);
     const RPC_S_INVALID_BINDING: WIN32_ERROR = WIN32_ERROR(1702);
+
+    #[test]
+    fn only_the_registered_broadcast_is_allowed_by_the_window_filter() {
+        let window = create().unwrap();
+        let message = 0xC000;
+        let unrelated = 0xC001;
+        assert!(register_broadcast(window, message, || {}));
+        assert_eq!(
+            allow_message(window, message).unwrap(),
+            MSGFLTINFO_ALREADYALLOWED_FORWND
+        );
+        assert_eq!(allow_message(window, unrelated).unwrap(), MSGFLTINFO_NONE);
+    }
 
     fn started<T>(
         register: impl Fn(HWND) -> Result<T> + Send + 'static,

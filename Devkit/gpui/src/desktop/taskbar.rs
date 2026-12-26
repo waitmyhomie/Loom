@@ -1,12 +1,13 @@
-use super::{badge, notify_icon};
+use super::{audio::lock, badge, notify_icon};
+use futures::{StreamExt, channel::mpsc};
 use gpui::App;
 use safer_ffi::prelude::*;
-use std::{cell::RefCell, time::Duration};
-use winsafe::{AtomStr, CoCreateInstance, EnumThreadWindows, FLASHWINFO, FlashWindowEx, GetCurrentThreadId, HWND, HrResult, ITaskbarList3, IUnknown, co, prelude::*};
+use std::{cell::RefCell, sync::Mutex, time::Duration};
+use winsafe::{CoCreateInstance, EnumThreadWindows, FLASHWINFO, FlashWindowEx, GetCurrentThreadId, HWND, HrResult, ITaskbarList3, IUnknown, co, prelude::*};
 
-const POLL: Duration = Duration::from_secs(1);
+const RETRY: Duration = Duration::from_secs(1);
 const ATTEMPTS: u32 = 5;
-const SHELL: &str = "Shell_TrayWnd";
+static CHANGES: Mutex<Option<mpsc::UnboundedSender<bool>>> = Mutex::new(None);
 
 #[derive(Default)]
 struct Taskbar {
@@ -17,8 +18,20 @@ struct Taskbar {
 }
 
 impl Taskbar {
+    fn changed(&mut self, recreated: bool, seen: &[usize]) -> bool {
+        if recreated {
+            self.seen.clear();
+        }
+        self.needs_attempt(seen.to_vec())
+    }
+
     fn needs_attempt(&mut self, seen: Vec<usize>) -> bool {
         if self.text.is_empty() {
+            return false;
+        }
+        if seen.is_empty() {
+            self.seen.clear();
+            self.attempts = 0;
             return false;
         }
         if self.seen != seen {
@@ -52,8 +65,9 @@ fn windows() -> Vec<HWND> {
 }
 
 fn seen(windows: &[HWND]) -> Vec<usize> {
-    let shell = HWND::FindWindow(Some(AtomStr::from_str(SHELL)), None).ok().flatten();
-    shell.iter().chain(windows).map(|window| window.ptr() as usize).collect()
+    let mut buttons: Vec<_> = windows.iter().map(|window| window.ptr() as usize).collect();
+    buttons.sort_unstable();
+    buttons
 }
 
 fn show(windows: &[HWND], text: &str, description: &str) -> HrResult<()> {
@@ -67,18 +81,36 @@ fn show(windows: &[HWND], text: &str, description: &str) -> HrResult<()> {
     Ok(())
 }
 
+pub(super) fn changed(recreated: bool) {
+    if (recreated || TASKBAR.with_borrow(|taskbar| !taskbar.text.is_empty()))
+        && let Some(send) = lock(&CHANGES).as_ref()
+    {
+        let _ = send.unbounded_send(recreated);
+    }
+}
+
 pub fn watch(cx: &mut App) {
+    let (send, mut changes) = mpsc::unbounded();
+    *lock(&CHANGES) = Some(send);
     cx.spawn(async move |cx| {
-        loop {
-            cx.background_executor().timer(POLL).await;
+        while let Some(recreated) = changes.next().await {
             if TASKBAR.with_borrow(|taskbar| taskbar.text.is_empty()) {
                 continue;
             }
-            let windows = windows();
-            let seen = seen(&windows);
-            let wanted = TASKBAR.with_borrow_mut(|taskbar| taskbar.needs_attempt(seen).then(|| (taskbar.text.clone(), taskbar.description.clone())));
-            if let Some((text, description)) = wanted {
-                show(&windows, &text, &description).ok();
+            let buttons = seen(&windows());
+            let mut needed = TASKBAR.with_borrow_mut(|taskbar| taskbar.changed(recreated, &buttons));
+            while needed {
+                cx.background_executor().timer(RETRY).await;
+                let windows = windows();
+                if seen(&windows) != buttons || notify_icon::shell_window().is_none() {
+                    break;
+                }
+                let (text, description) = TASKBAR.with_borrow(|taskbar| (taskbar.text.clone(), taskbar.description.clone()));
+                if text.is_empty() || show(&windows, &text, &description).is_ok() {
+                    TASKBAR.with_borrow_mut(|taskbar| taskbar.attempts = 0);
+                    break;
+                }
+                needed = TASKBAR.with_borrow_mut(|taskbar| taskbar.needs_attempt(buttons.clone()));
             }
         }
     })
@@ -88,9 +120,16 @@ pub fn watch(cx: &mut App) {
 #[ffi_export]
 pub fn loom_taskbar_badge(text: char_p::Ref<'_>, description: char_p::Ref<'_>) -> bool {
     let (text, description) = (text.to_str(), description.to_str());
+    if !text.is_empty() {
+        notify_icon::ensure_host();
+    }
     let windows = windows();
     TASKBAR.with_borrow_mut(|taskbar| *taskbar = Taskbar { text: text.to_owned(), description: description.to_owned(), seen: seen(&windows), attempts: 0 });
-    !windows.is_empty() && show(&windows, text, description).is_ok()
+    let shown = !windows.is_empty() && show(&windows, text, description).is_ok();
+    if !shown && !windows.is_empty() && !text.is_empty() {
+        changed(true);
+    }
+    shown
 }
 
 #[ffi_export]
@@ -122,6 +161,29 @@ mod tests {
         }
         assert!(!taskbar.needs_attempt(vec![9, 2]));
         assert!(taskbar.needs_attempt(vec![9, 2, 4]));
+    }
+
+    #[test]
+    fn a_new_button_or_a_new_taskbar_with_the_same_handles_needs_the_badge() {
+        let mut taskbar = Taskbar { text: "3".into(), seen: vec![1], ..Default::default() };
+        assert!(!taskbar.changed(false, &[1]));
+        assert!(taskbar.changed(false, &[1, 2]));
+        taskbar.attempts = 0;
+        assert!(!taskbar.changed(false, &[1, 2]));
+        assert!(taskbar.changed(true, &[1, 2]));
+        assert!(!taskbar.changed(false, &[]));
+        assert!(taskbar.changed(false, &[1]));
+        taskbar.text.clear();
+        assert!(!taskbar.changed(true, &[1]));
+    }
+
+    #[cfg(feature = "capture")]
+    #[test]
+    fn an_idle_taskbar_does_not_schedule_a_wake() {
+        let cx = gpui::TestAppContext::builder().build();
+        cx.update(watch);
+        cx.run_until_parked();
+        assert!(!cx.scheduler().advance_clock_to_next_timer());
     }
 
     #[test]
