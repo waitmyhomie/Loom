@@ -217,7 +217,7 @@ final class KeyTests: ScreenTestCase {
         state page = 1
         VStack(spacing: 0) {
             Rect().frame(width: 200, height: 20)
-            Pager(selection: $page) { \(list).id("other"); \(list).id("shown") }.frame(width: 200, height: 80)
+            Pager(selection: $page) { \(list).id("other"); ViewThatFits { \(list).frame(minWidth: 400).id("wide"); \(list).id("shown") }.frame(width: 200, height: 80) }.frame(width: 200, height: 80)
         }
         """)
         let shown = try XCTUnwrap(element("shown", in: screen)), other = try XCTUnwrap(element("other", in: screen))
@@ -226,8 +226,8 @@ final class KeyTests: ScreenTestCase {
             _ = try press(key)
             settle(screen)
             XCTAssertEqual(shown.scrollOffset.y, offset, key)
+            XCTAssertEqual([other.scrollOffset.y, try XCTUnwrap(element("wide", in: screen)).scrollOffset.y], [0, 0], key)
         }
-        XCTAssertEqual(other.scrollOffset.y, 0)
     }
 
     func testAPageLeavesOutTheContentInsets() throws {
