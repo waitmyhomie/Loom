@@ -354,6 +354,7 @@ impl Stand {
 
 impl Drop for Stand {
     fn drop(&mut self) {
+        SHOWS_DAMAGE.set(false);
         TEST_TIME.set(None);
         forget();
         surface::recycle();
@@ -1035,4 +1036,80 @@ fn randomized_in_group_gradient_and_dual_edits_match_whole_frames() {
         }
         assert!(kept > 50, "scale {scale}: kept only {kept}");
     }
+}
+
+const GREEN: [u8; 3] = [0x00, 0xc8, 0x53];
+const RED: [u8; 3] = [0xff, 0x17, 0x44];
+
+fn marked(pixels: &[u8], plain: &[u8], width: usize) -> Option<([usize; 4], [u8; 3])> {
+    let changed = pixels.as_chunks::<4>().0.iter().zip(plain.as_chunks::<4>().0).enumerate().filter(|(_, (pixel, plain))| pixel != plain);
+    let area = changed.map(|(at, _)| [at % width, at / width, at % width + 1, at / width + 1]).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])?;
+    let [b, g, r, _] = pixels.as_chunks::<4>().0[area[1] * width + area[0]];
+    Some((area, [r, g, b]))
+}
+
+#[test]
+fn a_blinking_block_is_marked_alone_and_a_whole_frame_around_the_window() {
+    let _guard = exclusive();
+    let still: Vec<Part> = (0..60).map(|at| Part::Block([(at % 10) as f32 * 11., (at / 10) as f32 * 12., 9., 9.], 2., 0x3390ec80)).collect();
+    let caret = [&still[..40], &[Part::Block([30., 30., 2., 14.], 0., 0xff0000ff)], &still[40..]].concat();
+    let other: Vec<Part> = still.iter().rev().copied().collect();
+    let plain = [&still, &caret, &other].map(|parts| whole(parts, 2.));
+    PARTS.set(still.clone());
+    SHOWS_DAMAGE.set(true);
+    let mut stand = Stand::new(Content::Parts, 2.);
+    let (window, part) = (Some(([0, 0, 240, 180], RED)), Some(([56, 56, 68, 92], GREEN)));
+    assert_eq!(marked(&stand.pixels(), &plain[0], 240), window, "the first frame");
+    let frames = [(&caret, &plain[1], window, "everything around it is painted once"), (&still, &plain[0], part, "gone"), (&caret, &plain[1], part, "shown"), (&other, &plain[2], window, "everything changed")];
+    for (parts, plain, mark, name) in frames {
+        stand.change(parts);
+        assert_eq!(marked(&stand.pixels(), plain, 240), mark, "{name}");
+    }
+}
+
+#[test]
+fn a_block_that_left_is_marked_once_beside_a_turning_wheel() {
+    let _guard = exclusive();
+    let still: Vec<Part> = (0..64).map(|at| Part::Block([(at % 10) as f32 * 11., 28. + (at / 10) as f32 * 9., 8., 7.], 2., 0x3390ec80)).collect();
+    let caret = [&[Part::Wheel(10., 8.)], &still[..], &[Part::Block([96., 70., 2., 14.], 0., 0xff0000ff)]].concat();
+    let bare = &caret[..caret.len() - 1];
+    let plain = [(1, &caret[..]), (1, bare), (2, bare)].map(|(step, parts)| whole_at(parts, 1., moment(step)));
+    PARTS.set(caret.clone());
+    SHOWS_DAMAGE.set(true);
+    let mut stand = Stand::new(Content::Parts, 1.);
+    let seen = |stand: &mut Stand, plain| marked(&stand.pixels(), plain, 120).unwrap();
+    stand.pass(moment(1));
+    assert_eq!(seen(&mut stand, &plain[0]), ([0, 0, 120, 90], RED));
+    for (parts, plain) in [(bare, &plain[1]), (&caret, &plain[0]), (bare, &plain[1])] {
+        stand.change(parts);
+        let (area, color) = seen(&mut stand, plain);
+        assert!(area[3] > 80, "{area:?} {color:?}");
+    }
+    assert_eq!(seen(&mut stand, &plain[1]).1, GREEN);
+    let staged = stand.painted().0;
+    stand.pass(moment(2));
+    let (area, color) = seen(&mut stand, &plain[2]);
+    assert_eq!((stand.painted().0, color), (staged, GREEN));
+    assert!(area[2] < 60 && area[3] < 40, "{area:?}");
+}
+
+#[test]
+fn a_moving_part_is_marked_where_it_is_now() {
+    let _guard = exclusive();
+    WAIT.set(Some(EVERY));
+    let plain: Vec<_> = (1..=8).map(|step| fresh(Content::Bare, 1., moment(step))).collect();
+    SHOWS_DAMAGE.set(true);
+    let mut stand = Stand::new(Content::Bare, 1.);
+    let staged = stand.painted().0;
+    stand.pass(moment(1));
+    for (step, shots) in (2..).zip(plain.windows(2)) {
+        stand.pass(moment(step));
+        let (mark, color) = marked(&stand.pixels(), &shots[1], 120).unwrap();
+        let (change, _) = marked(&shots[0], &shots[1], 120).unwrap();
+        let is_around = mark[0] <= change[0] && mark[1] <= change[1] && mark[2] >= change[2] && mark[3] >= change[3];
+        let is_close = mark.iter().zip(change).all(|(mark, change)| mark.abs_diff(change) < 15);
+        assert!(color == GREEN && is_around && is_close, "step {step}: {mark:?} around {change:?}");
+    }
+    assert_eq!(stand.painted().0, staged);
+    WAIT.set(None);
 }

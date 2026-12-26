@@ -79,7 +79,8 @@ impl Part {
         let (frame, holds) = stage(|s| {
             s.parts.open = None;
             s.layers.forget(0);
-            let frame = replace(&mut s.frame, kept);
+            let mut frame = replace(&mut s.frame, kept);
+            frame.measure(self.clip, s.scale);
             let holds = self.wait >= 0. && s.holds(self, &frame.items);
             (frame, holds)
         });

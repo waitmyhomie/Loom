@@ -1,8 +1,8 @@
-use super::{Fill, Frame, Group, Item, Outline, Scene, Shape, Stage, Stop, stage, visible_tail};
+use super::{Fill, Frame, Group, Item, Outline, Scene, Shape, Stage, Stop, damage, stage, visible_tail};
 use crate::desktop::{group, panes, window::staged_at};
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, Hsla, IntoElement, Pixels, Render, StyleRefinement, Styled, Window, canvas, rgba};
 use safer_ffi::prelude::*;
-use std::ops::Range;
+use std::{cell::Cell, ops::Range};
 
 const NEAR: usize = 16;
 const LONGEST: usize = 64;
@@ -514,6 +514,7 @@ impl Render for Still {
                     }
                 }
                 scene.paint_items(range, window, cx);
+                damage::STILL.set(true);
             },
         )
         .size_full()
@@ -523,6 +524,7 @@ impl Render for Still {
 pub struct Steps {
     stills: Vec<Entity<Still>>,
     turning: Vec<Range<usize>>,
+    painted: Cell<Vec<Bounds<Pixels>>>,
 }
 
 impl Steps {
@@ -538,7 +540,7 @@ impl Steps {
         }
         let diff = Diff::new(shown, scene);
         if let Some(kept) = kept && let Some(turning) = reuse(diff, scene, kept) {
-            return Some(Self { stills: kept.stills.clone(), turning });
+            return Some(Self { stills: kept.stills.clone(), turning, painted: kept.painted.take().into() });
         }
         let turning = diff_turning(diff, scene, kept)?;
         Some(Self::around(turning, scene, cx))
@@ -548,7 +550,7 @@ impl Steps {
         let starts = std::iter::once(0).chain(turning.iter().map(|items| items.end));
         let ends = turning.iter().map(|items| items.start).chain([scene.items().len()]);
         let stills = starts.zip(ends).map(|(start, end)| cx.new(|_| Still { scene: scene.clone(), items: start..end })).collect();
-        Self { stills, turning }
+        Self { stills, turning, painted: Cell::default() }
     }
 
     pub fn prepaint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
@@ -569,6 +571,7 @@ impl Steps {
                 scene.paint_items(items.clone(), window, cx);
             }
         }
+        scene.mark_parts(&self.turning, &self.painted, window);
     }
 }
 
