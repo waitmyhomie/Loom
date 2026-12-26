@@ -32,6 +32,12 @@ const FORM: &str = "<body style='margin:0;font:16px monospace;background:#123'>\
 <input id=pass type=password style='position:absolute;left:0;top:200px'>\
 <iframe id=inner src='app://site/form-frame' style='position:absolute;left:30px;top:300px;border:0'></iframe>";
 
+const CLIPBOARD: &str = "<body style='margin:0'><script>const tell = body => window.webkit.messageHandlers.app.postMessage(body)</script>\
+<button style='position:absolute;left:0;top:0;width:100px;height:40px' onclick=\"navigator.clipboard.readText().then(read => tell({read}), error => tell({read: error.name}))\">paste</button>\
+<button style='position:absolute;left:0;top:40px;width:100px;height:40px' onclick=\"navigator.clipboard.writeText('address').then(() => tell('written'))\">copy</button>\
+<input id=old value=older style='position:absolute;left:0;top:120px'>\
+<button style='position:absolute;left:0;top:80px;width:100px;height:40px' onclick=\"old.select(); document.execCommand('copy'); tell('written')\">old</button>";
+
 impl Engine {
     fn start(mut open: Value) -> Self {
         let (stream, other) = UnixStream::pair().unwrap();
@@ -93,6 +99,7 @@ impl Engine {
                 let body = match url {
                     "app://site/first" => PAGE,
                     "app://site/form" => FORM,
+                    "app://site/clipboard" | "app://other/clipboard" => CLIPBOARD,
                     "app://site/form-frame" => "<body style='margin:0'><input style='position:absolute;left:20px;top:10px;width:80px;height:20px;padding:0;border:0'>",
                     "app://site/second" => "<title>Second</title>two",
                     "app://site/go-link" => "<body style='margin:0'><a href='second' style='position:absolute;width:100px;height:40px'>a</a>",
@@ -377,6 +384,39 @@ fn without_the_sandbox_no_page_opens() {
         assert!(told.is_empty(), "{name}");
         assert!(!child.wait().unwrap().success(), "{name}");
     }
+}
+
+#[test]
+fn a_page_pastes_only_after_the_person_agrees() {
+    let mut other = Engine::start(json!({}));
+    other.load("app://other/clipboard");
+    other.click(50, 60);
+    other.wait(|event| event["body"] == "written");
+    let mut engine = Engine::start(json!({}));
+    engine.load("app://site/clipboard");
+    for (answer, read) in [(json!(false), "NotAllowedError"), (json!("address"), "address"), (json!(false), "NotAllowedError")] {
+        engine.click(50, 20);
+        let asked = engine.until("paste");
+        engine.send(json!({"do": "answer", "question": asked["question"], "value": answer}));
+        assert_eq!(engine.wait(|event| event["body"]["read"].is_string())["body"]["read"], read);
+    }
+}
+
+#[test]
+fn a_page_under_wayland_copies_through_the_app() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return;
+    }
+    let mut engine = Engine::start(json!({}));
+    engine.load("app://site/clipboard");
+    engine.send(json!({"do": "run", "script": "dispatchEvent(new CustomEvent('loom-copy', { detail: 'forged' }))", "call": 1}));
+    engine.until("answer");
+    for (y, text) in [(60, "address"), (100, "older")] {
+        engine.click(50, y);
+        assert_eq!(engine.until("copied")["text"], text);
+    }
+    engine.click(50, 20);
+    engine.until("paste");
 }
 
 #[test]

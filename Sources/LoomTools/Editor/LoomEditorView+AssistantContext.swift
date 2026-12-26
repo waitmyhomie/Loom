@@ -31,48 +31,6 @@ extension LoomEditorView: AssistantContextProviding {
         return editorCodeContextTarget(atWindowPoint: nil)
     }
 
-    public func zoneCenterInWindow(for zone: AssistantContextZone, index: Int = 0) -> NSPoint? {
-        guard window != nil else { return nil }
-        layoutSubtreeIfNeeded()
-        switch zone {
-        case .editor:
-            let rect = codeZone.convert(codeZone.bounds, to: nil)
-            return rect.isEmpty ? nil : NSPoint(x: rect.midX, y: rect.midY)
-        case .previewElement:
-            if let preview {
-                preview.updateNow()
-                let mapped = preview.elements(where: { !$0.kind.isTransparent && self.sourceMap[$0.node] != nil && !preview.renderedFrame($0).isEmpty }, limit: 16)
-                let candidates: [Element]
-                if !mapped.isEmpty {
-                    candidates = mapped
-                } else {
-                    let specific = preview.elements(where: { !$0.kind.isTransparent && (!$0.style.text.isEmpty || !$0.style.id.isEmpty) && !preview.renderedFrame($0).isEmpty }, limit: 16)
-                    candidates = !specific.isEmpty ? specific : preview.elements(where: { !$0.kind.isTransparent && $0.rendered && !preview.renderedFrame($0).isEmpty }, limit: 16)
-                }
-                if candidates.indices.contains(index) {
-                    let frame = preview.renderedFrame(candidates[index])
-                    let rect = canvas.windowRect(fromPreviewRect: frame)
-                    if !rect.isEmpty { return NSPoint(x: rect.midX, y: rect.midY) }
-                }
-            }
-            let rect = canvas.convert(canvas.bounds, to: nil)
-            return rect.isEmpty ? nil : NSPoint(x: rect.midX, y: rect.midY)
-        case .testResult:
-            guard isBottomPanelVisible && selectedBottomTab == "tests" else { return nil }
-            testsHost.loomView.updateNow()
-            if let rowElement = testsHost.loomView.element(id: "tests.row.\(index)") {
-                let frame = testsHost.loomView.renderedFrame(rowElement)
-                let rect = testsHost.loomView.convert(frame, to: nil)
-                if !rect.isEmpty { return NSPoint(x: rect.midX, y: rect.midY) }
-            }
-            let rect = testsHost.convert(testsHost.bounds, to: nil)
-            return rect.isEmpty ? nil : NSPoint(x: rect.midX, y: rect.midY)
-        default:
-            let rect = convert(bounds, to: nil)
-            return rect.isEmpty ? nil : NSPoint(x: rect.midX, y: rect.midY)
-        }
-    }
-
     private func previewContextTarget(atWindowPoint point: NSPoint) -> AssistantDropTarget {
         if let preview, let local = canvas.previewPoint(fromWindowPoint: point) {
             let hit = preview.deepestRenderedElement(at: local) { self.sourceMap[$0.node] != nil }

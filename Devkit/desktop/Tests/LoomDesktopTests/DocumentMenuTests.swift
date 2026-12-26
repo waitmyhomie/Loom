@@ -24,7 +24,7 @@ class DocumentMenuCase: DocumentsCase {
         """.write(to: folder.appendingPathComponent("TelegramLibraries.json"), atomically: true, encoding: .utf8)
     }
 
-    var menu: DocumentMenu? { Desktop.documents?.menu.flatMap { $0.isShown ? $0 : nil } }
+    var menu: DocumentMenu? { Desktop.window.menu.flatMap { $0.isShown ? $0 : nil } }
     var levels: [LoomMenuPresenter.Level] { menu?.presenter.levels ?? [] }
 
     func open(_ source: String, rightToLeft: Bool = false) throws {

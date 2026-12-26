@@ -17,6 +17,7 @@ final class HostWindow: LoomRenderWindow {
         }
     }
     var documents: Documents?
+    var menu: DocumentMenu?
     var movesByBackground = false
     var isBorderless = false
     private var fling = LoomScrollFling()
