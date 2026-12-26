@@ -3,7 +3,7 @@ from pathlib import Path
 print("cores",os.cpu_count(),flush=True)
 f=Path("Sources/LoomSpelling/SpellingCheck.swift")
 after=f.read_bytes()
-before=sp.check_output(["git","show","HEAD~5:"+f.as_posix()])
+before=sp.check_output(["git","show","HEAD~6:"+f.as_posix()])
 assert before!=after
 Path("Package.swift").write_text("""// swift-tools-version:5.9
 import PackageDescription
