@@ -4,40 +4,14 @@ import LoomAssetWire
 import LoomServiceSandbox
 
 public final class LoomAssetService: NSObject, NSXPCListenerDelegate, LoomAssetServiceProtocol {
-    private let lock = NSLock()
-    private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
+    private let connections = LoomXPCConnections()
     private let processor = LoomAssetProcessor { exit(EXIT_FAILURE) }
     private static let sandboxed = LoomServiceSandbox.isActive
 
-    public static func run() -> Never {
-        let service = LoomAssetService()
-        let listener = NSXPCListener.service()
-        listener.delegate = service
-        listener.resume()
-        exit(EXIT_FAILURE)
-    }
+    public static func run() -> Never { LoomServiceSandbox.run(LoomAssetService()) }
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        let id = ObjectIdentifier(connection)
-        lock.lock()
-        guard Self.sandboxed, connections.count < LoomAssetServiceInterface.maxRequests else {
-            lock.unlock()
-            return false
-        }
-        connections[id] = connection
-        lock.unlock()
-        connection.invalidationHandler = { [weak self] in self?.removeConnection(id) }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.exportedInterface = LoomAssetServiceInterface.make()
-        connection.exportedObject = self
-        connection.resume()
-        return true
-    }
-
-    private func removeConnection(_ id: ObjectIdentifier) {
-        lock.lock()
-        connections.removeValue(forKey: id)
-        lock.unlock()
+        connections.accept(connection, exportedObject: self, interface: LoomAssetServiceInterface.make(), maxRequests: LoomAssetServiceInterface.maxRequests)
     }
 
     public func prepare(_ input: Data, operation: Int32, reply: @escaping (Int32, Data?, NSDictionary?) -> Void) {
