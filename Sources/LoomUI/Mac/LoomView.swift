@@ -4704,7 +4704,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
             return longest
         }
         func lift(_ layer: CALayer) {
-            guard let motion = slide(of: layer) else { return }
+            guard let motion = renderer.coverListMove(layer, with: color) ?? slide(of: layer) else { return }
             let own = layer.backgroundColor?.alpha ?? 0
             if own < 1 {
                 let backdrop = CABasicAnimation("backgroundColor", from: color, to: color, seconds: motion.duration)

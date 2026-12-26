@@ -58,40 +58,29 @@ final class ListMembersTests: DesktopStageTestCase {
         return [color.r, color.g, color.b]
     }
 
-    func testARowThatLeavesTheScreenFadesWhereItWas() throws {
-        for fades in [true, false] {
+    func testARowThatCrossesTheEdgeOfTheScreenFadesInItsPlace() throws {
+        let leaving = (key: 1, index: 30, startY: 30, start: [255, 0, 0], y: 22, steady: 0, fading: 1, range: 100...230, still: 255, end: [0, 0, 255])
+        let coming = (key: 30, index: 1, startY: 10, start: [0, 0, 255], y: 24, steady: 1, fading: 0, range: 30...180, still: 0, end: [0, 255, 0])
+        for (row, fades) in [(leaving, true), (leaving, false), (coming, true), (coming, false)] {
             func shown(_ times: Double...) throws -> TestPNG.Picture {
-                let view = try moving(Self.plain, 1, to: 30) { $0.fadesOffscreenListMoves = fades }
-                return try picture(view, times)
+                try picture(try moving(Self.plain, row.key, to: row.index) { $0.fadesOffscreenListMoves = fades }, times)
             }
-            XCTAssertEqual(color(try shown(10), 50, 30), [255, 0, 0], "\(fades)")
-            let middle = color(try shown(10, 10.5), 50, 22)
-            XCTAssertEqual(middle[0], 255, "\(fades) \(middle)")
-            if fades {
-                XCTAssertTrue((100...230).contains(middle[1]), "\(middle)")
-            } else {
-                XCTAssertEqual(middle[1], 255, "\(middle)")
-            }
-            XCTAssertEqual(color(try shown(10, 11.5), 50, 30), [0, 0, 255], "\(fades)")
+            XCTAssertEqual(color(try shown(10), 50, row.startY), row.start, "\(row.key) \(fades)")
+            let middle = color(try shown(10, 10.5), 50, row.y)
+            XCTAssertEqual(middle[row.steady], 255, "\(row.key) \(fades) \(middle)")
+            XCTAssertTrue((fades ? row.range : row.still...row.still).contains(middle[row.fading]), "\(row.key) \(fades) \(middle)")
+            XCTAssertEqual(color(try shown(10, 11.5), 50, 30), row.end, "\(row.key) \(fades)")
         }
     }
 
-    func testARowThatComesOntoTheScreenFadesInItsPlace() throws {
-        for fades in [true, false] {
-            func shown(_ times: Double...) throws -> TestPNG.Picture {
-                let view = try moving(Self.plain, 30, to: 1) { $0.fadesOffscreenListMoves = fades }
-                return try picture(view, times)
-            }
-            XCTAssertEqual(color(try shown(10), 50, 10), [0, 0, 255], "\(fades)")
-            let middle = color(try shown(10, 10.5), 50, 24)
-            XCTAssertEqual(middle[1], 255, "\(fades) \(middle)")
-            if fades {
-                XCTAssertTrue((30...180).contains(middle[0]), "\(middle)")
-            } else {
-                XCTAssertEqual(middle[0], 0, "\(middle)")
-            }
-            XCTAssertEqual(color(try shown(10, 11.5), 50, 30), [0, 255, 0], "\(fades)")
+    func testARowThatFadesInStandsOnItsBackdrop() throws {
+        func shown(_ time: Double, on backdrop: String?) throws -> [Int] {
+            let view = try moving(Self.clear.replacingOccurrences(of: "row == 3 ?", with: "row == 1 ?"), 30, to: 1) { ($0.fadesOffscreenListMoves, $0.listMoveBackdrop) = (true, backdrop) }
+            return color(try picture(view, at: 10, time), 90, 30)
         }
+        XCTAssertEqual(try shown(10.1, on: nil), [255, 255, 255])
+        XCTAssertEqual(try shown(10.1, on: "text"), color(try picture(try view("Rect().fill(\"text\").frame(width: 100, height: 100)"), at: 1), 50, 50))
+        XCTAssertEqual(try shown(11.5, on: "text"), [255, 255, 255])
     }
 
     func testAScrolledListKeepsItsPlaceWhenItsRowsMoveToTheTop() throws {
@@ -157,35 +146,22 @@ final class ListMembersTests: DesktopStageTestCase {
     }
 
     func testAMovingRowWithABackdropIsDrawnAboveTheOthersOnIt() throws {
-        for backdrop in ["accent", "nothingOfThisName", nil] {
-            func shown(_ times: Double...) throws -> TestPNG.Picture {
-                let view = try moving(Self.clear, 3, to: 1) { $0.listMoveBackdrop = backdrop }
-                return try picture(view, times)
+        let across = """
+        state rows = range(0, 40)
+        ScrollView(.horizontal) { HList(spacing: 0) { for row in rows key row {
+            ZStack { Rect().fill(row == 3 ? "#ff0000" : "#0000ff").frame(width: 20, height: 40) }.frame(width: 20, height: 100)
+        } } }.frame(width: 100, height: 100).background("#ffffff")
+        """
+        for (source, backdrop) in [Self.clear, across].flatMap({ source in ["accent", "nothingOfThisName", nil].map { (source, $0) } }) {
+            func shown(_ time: Double, _ side: Int, _ along: Int) throws -> [Int] {
+                let picture = try picture(try moving(source, 3, to: 1) { $0.listMoveBackdrop = backdrop }, at: 10, time)
+                return source == across ? color(picture, along, side) : color(picture, side, along)
             }
-            let middle = try shown(10, 10.5), lifted = backdrop == "accent"
-            XCTAssertEqual(color(middle, 50, 40), lifted ? [255, 0, 0] : [0, 0, 255], "\(backdrop ?? "none")")
-            XCTAssertEqual(color(middle, 90, 40) == [255, 255, 255], !lifted, "\(backdrop ?? "none") \(color(middle, 90, 40))")
-            let end = try shown(10, 11.5)
-            XCTAssertEqual(color(end, 90, 30), [255, 255, 255], "\(backdrop ?? "none")")
-            XCTAssertEqual(color(end, 50, 30), [255, 0, 0], "\(backdrop ?? "none")")
-        }
-    }
-
-    func testAMovingRowOfAHorizontalListIsDrawnAboveTheOthersToo() throws {
-        for backdrop in ["accent", nil] {
-            func shown(_ times: Double...) throws -> TestPNG.Picture {
-                let view = try moving("""
-                state rows = range(0, 40)
-                ScrollView(.horizontal) { HList(spacing: 0) { for row in rows key row {
-                    ZStack { Rect().fill(row == 3 ? "#ff0000" : "#0000ff").frame(width: 20, height: 40) }.frame(width: 20, height: 100)
-                } } }.frame(width: 100, height: 100).background("#ffffff")
-                """, 3, to: 1) { $0.listMoveBackdrop = backdrop }
-                return try picture(view, times)
-            }
-            let middle = try shown(10, 10.5), lifted = backdrop == "accent"
-            XCTAssertEqual(color(middle, 40, 50), lifted ? [255, 0, 0] : [0, 0, 255], backdrop ?? "none")
-            XCTAssertEqual(color(middle, 40, 90) == [255, 255, 255], !lifted, backdrop ?? "none")
-            XCTAssertEqual(color(try shown(10, 11.5), 30, 50), [255, 0, 0], backdrop ?? "none")
+            let lifted = backdrop == "accent", name = "\(backdrop ?? "none") \(source == across)"
+            XCTAssertEqual(try shown(10.5, 50, 40), lifted ? [255, 0, 0] : [0, 0, 255], name)
+            XCTAssertEqual(try shown(10.5, 90, 40) == [255, 255, 255], !lifted, name)
+            XCTAssertEqual(try shown(11.5, 90, 30), [255, 255, 255], name)
+            XCTAssertEqual(try shown(11.5, 50, 30), [255, 0, 0], name)
         }
     }
 

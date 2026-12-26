@@ -68,6 +68,17 @@ final class ListMoveAnimationTests: XCTestCase {
         XCTAssertEqual(slide(try layer(view, 1)), -20)
     }
 
+    func testARowThatFadesInStandsOnItsBackdrop() throws {
+        let view = try view { ($0.fadesOffscreenListMoves, $0.listMoveBackdrop) = (true, "card") }
+        move(40, to: 1, in: view)
+        let new = try layer(view, 40), cover = try XCTUnwrap(new.sublayers?.last), fade = try XCTUnwrap(cover.animation(forKey: "retire") as? CABasicAnimation)
+        XCTAssertNil(new.animation(forKey: Self.enter))
+        XCTAssertEqual([new.animation(forKey: Self.backdrop)?.duration, new.animation(forKey: Self.raise)?.duration, fade.duration], [0.4, 0.4, 0.4])
+        XCTAssertEqual([fade.fromValue as? Int, fade.toValue as? Int], [1, 0])
+        XCTAssertEqual(cover.frame, new.bounds)
+        XCTAssertNotNil(cover.backgroundColor)
+    }
+
     func testARowThatStaysOnTheScreenFadesOnlyWhenTheHostAsksForIt() throws {
         for (offscreen, always) in [(true, false), (false, true), (true, true)] {
             let view = try view { ($0.fadesOffscreenListMoves, $0.crossfadesListMoves) = (offscreen, always) }
