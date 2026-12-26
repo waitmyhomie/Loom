@@ -424,6 +424,7 @@ fn soft(b: f32, s: f32, image: bool) -> f32 {
 }
 
 impl Blend {
+    #[inline(always)]
     fn mixed_channel(self, b: f32, s: f32) -> f32 {
         let image = self.linear;
         match self.mode {
