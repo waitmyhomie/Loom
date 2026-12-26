@@ -323,20 +323,14 @@ final class InstanceRecordTests: XCTestCase {
     }
 
     func testAShaderTooCostlyForOnePixelIsNotDrawn() throws {
-        let (fills, elements) = try batches(1, """
-        float wave(float x) {
-            float sum = 0;
-            for (int i = 0; i < 1024; i++) { for (int j = 0; j < 64; j++) { sum += sin(x * float(i + j)); } }
-            return sum;
+        let loops = "for (int i = 0; i < 1024; i++) { for (int j = 0; j < 64; j++) {"
+        let waves = (0 ..< 52).map { "float wave\($0)(float x) { float sum = 0; \(loops) \(String(repeating: $0 == 0 ? "sum = sin(x); " : "sum = wave\($0 - 1)(x); ", count: 16)) } } return sum; }" }.joined(separator: "\n")
+        let wave = "float wave(float x) { float sum = 0; \(loops) sum += sin(x * float(i + j)); } } return sum; }"
+        for (code, body) in [(wave, "for (int i = 0; i < 1024; i++) { sum += wave(float(i)); }"), (waves, "for (int i = 0; i < 0; i++) { sum += wave51(1); } sum += wave51(1);")] {
+            let (fills, elements) = try batches(1, "\(code)\nLOOM_INSTANCE(solid) { float sum = 0; \(body) return half4(sum); }")
+            XCTAssertNil(try picture(fills, elements[0], layers: 1), body)
+            XCTAssertEqual(fills.computed, 0, body)
         }
-        LOOM_INSTANCE(solid) {
-            float sum = 0;
-            for (int i = 0; i < 1024; i++) { sum += wave(float(i)); }
-            return half4(sum);
-        }
-        """)
-        XCTAssertNil(try picture(fills, elements[0], layers: 1))
-        XCTAssertEqual(fills.computed, 0)
     }
 
     private func batches(_ count: Int, _ code: String) throws -> (PortableFills, [Element]) {

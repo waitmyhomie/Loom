@@ -413,10 +413,10 @@ struct LoomShaderMachineBuilder {
                 s.active |= after
             }
         case let .loop(slot, start, count, step, body):
-            let at = locals[slot]
-            let outside = cost
+            let at = locals[slot], outside = cost
+            cost = 0
             let inner = try block(body)
-            cost = outside + (cost - outside + 1) * Double(count)
+            cost = outside + (count == 0 ? 0 : (cost + 1) * Double(count))
             return { s in
                 let (skipped, left) = (s.skipped, s.left)
                 s.left = 0

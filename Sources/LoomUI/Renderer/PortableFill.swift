@@ -292,7 +292,7 @@ final class PortableFills {
         held.key = key
         held.bgra = bgra
         held.rows = height
-        held.cost = spending
+        held.cost = spending <= Self.recordBudget ? spending : 0
         held.drawn = turn
         if !keeps { held.key?.records = nil }
         return (bgra.isEmpty ? nil : (bgra, width), false)

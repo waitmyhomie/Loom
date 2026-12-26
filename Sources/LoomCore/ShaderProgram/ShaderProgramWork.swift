@@ -9,12 +9,9 @@ extension LoomShaderProgram {
         body.reduce(0) { total, statement in
             switch statement {
             case let .assign(_, path, value):
-                return total + 1 + work(value, functions) + path.reduce(0) { sum, step in
-                    if case let .index(at) = step { return sum + work(at, functions) }
-                    return sum
-                }
+                return total + 1 + work(value, functions) + path.reduce(0) { if case let .index(at) = $1 { $0 + work(at, functions) } else { $0 } }
             case let .branch(condition, yes, no): return total + 1 + work(condition, functions) + max(work(yes, functions), work(no, functions))
-            case let .loop(_, _, count, _, body): return total + 1 + Double(count) * (1 + work(body, functions))
+            case let .loop(_, _, count, _, body): return total + 1 + (count == 0 ? 0 : Double(count) * (1 + work(body, functions)))
             case let .result(value): return total + 1 + (value.map { work($0, functions) } ?? 0)
             case .exit, .skip: return total + 1
             }
