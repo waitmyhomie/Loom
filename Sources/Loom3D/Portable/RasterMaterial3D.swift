@@ -43,7 +43,7 @@ struct RasterMaterial3D {
     static func reset(_ machine: LoomShaderMachine) { machine.sampler = { _, _, _ in .zero } }
 
     func bind(_ machine: LoomShaderMachine) {
-        if let inputs { machine.sampler = inputs.sample } else { Self.reset(machine) }
+        if let inputs { machine.sampler = inputs.forOneLane.sample } else { Self.reset(machine) }
         let (x, y, z) = model
         machine.set(.camera, SIMD4(eye, 1))
         machine.set(.light, light)

@@ -27,6 +27,12 @@ final class RasterMaterialInputs3D: MaterialInputs3D {
             }
         }
 
+        init(_ other: Texture) {
+            (spec, storage, width, height) = (other.spec, other.storage, other.width, other.height)
+            values = other.values.withUnsafeBufferPointer { Array($0) }
+            (image, sampler) = (other.image, other.sampler?.forOneLane)
+        }
+
         func use(_ next: SceneSprite3D?, arrived: () -> Void = {}) {
             guard image !== next else { return }
             (image, sampler, space) = (nil, nil, nil)
@@ -72,6 +78,13 @@ final class RasterMaterialInputs3D: MaterialInputs3D {
         }
         hasImages = images
     }
+
+    private init(_ other: RasterMaterialInputs3D) {
+        (changed, hasImages) = (other.changed, other.hasImages)
+        slots = other.slots.map { $0.map { Texture($0) } }
+    }
+
+    var forOneLane: RasterMaterialInputs3D { RasterMaterialInputs3D(self) }
 
     func refresh() {
         if hasImages { for slot in slots { slot?.use(nil) } }
