@@ -1,0 +1,27 @@
+name: Keyboard waits
+on:
+  push:
+    branches: [keyboard-waits-check]
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { GIT_CONFIG_COUNT: 1, GIT_CONFIG_KEY_0: core.longpaths, GIT_CONFIG_VALUE_0: 'true' }
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update; rustup target add aarch64-linux-android --toolchain 1.100.0
+          cargo +1.100.0 test --locked --manifest-path Devkit/android/test/compositing/Cargo.toml --test keyboard 2>&1 | grep -E "^test |error|test result" | sed 's/^/FACT /'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;30.0.16248370' < /dev/null > /dev/null
+          export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370 RUSTUP_TOOLCHAIN=1.100.0
+          cargo install cargo-ndk --version 4.1.2 --locked 2>&1 | tail -1
+          sudo apt-get install -yq gperf nasm > /dev/null
+          cd Devkit/android
+          (cd host && cargo metadata --format-version 1 > /dev/null); git diff --unified=6 Cargo.lock | sed 's/^/FACT lock /'
+          (cd host && cargo ndk -t arm64-v8a --platform 28 build --release --locked) 2>&1 | grep -E "^(warning|error)|-->|Finished" | sed 's/^/FACT ndk /'
+          find . -name "libloomhost.so" | head -2
+          bash check-exports.sh "$PWD/$(find . -name libloomhost.so | head -1)" 2>&1 | tail -5 | sed 's/^/FACT exports /'
