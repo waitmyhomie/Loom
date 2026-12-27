@@ -11,15 +11,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025]
-        state: [before]
+        state: [before, after]
         part: [0]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 3, persist-credentials: false }
+        with: { fetch-depth: 4, persist-credentials: false }
       - if: matrix.state == 'before'
-        run: git checkout -q HEAD~2 -- Sources Devkit; git status -s | head -20
+        run: git checkout -q HEAD~3 -- Sources Devkit; git status -s | head -20
       - uses: ./.github/actions/setup-ffmpeg
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config fonts-noto-color-emoji fonts-dejavu xvfb lld > /dev/null
@@ -40,11 +40,11 @@ jobs:
           cd Devkit/desktop; T=$RUNNER_TEMP; [ "$RUNNER_OS" = Windows ] && T=$(cygpath -u "$T"); export T; mkdir -p $T/logs
           swift build --build-tests > $T/logs/_build.txt 2>&1; r=$?
           grep -aE "error:" $T/logs/_build.txt | sort -u | head -20 | sed 's/^/FACT build /'; [ $r = 0 ] || { tail -20 $T/logs/_build.txt; exit 1; }
-          for n in 1 2 3; do for c in GlyphRangeTests SceneParticleTests ZoneDataTests; do
+          for n in 1 2 3 4 5; do for c in LiveReloadTests; do
             timeout 600 swift test --skip-build --filter "^LoomDesktopTests.$c/" > $T/logs/$c$n.txt 2>&1; echo "FACT $n $c exit $? passed $(grep -acE "^Test Case .* passed" $T/logs/$c$n.txt)"
             tr -d '\r' < $T/logs/$c$n.txt | grep -aE "^Test Case .* failed" | sort -u | sed 's/^/FACT /'
           done; done
-          cd ../..; MSYS2_ARG_CONV_EXCL=/STACK: swift test -Xlinker /STACK:8388608 --filter "^LoomToolsPortableTests.CheckFixTests/" > $T/logs/fix.txt 2>&1; tr -d '\r' < $T/logs/fix.txt | grep -aE "error:|^Test Case .* failed" | cut -c1-260 | sort -u | sed 's/^/FACT /'; true
+          true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'logs-${{ matrix.os }}-${{ matrix.state }}-${{ matrix.part }}', path: '${{ runner.temp }}/logs' }
