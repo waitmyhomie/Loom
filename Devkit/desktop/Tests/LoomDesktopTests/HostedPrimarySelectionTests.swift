@@ -88,6 +88,26 @@ final class HostedPrimarySelectionTests: HostedEditorTestCase {
         XCTAssertEqual(stage.screen.pointerCursorKind, 0)
     }
 
+    func testAFieldThatWaitsAsksForTheKeyboardOnceForEachPress() {
+        let host = TestRenderWindow(), shown = RenderWindows.current
+        (host.screen, host.stage, RenderWindows.current) = (stage.screen, stage, host)
+        defer { RenderWindows.current = shown }
+        func asks(_ change: () -> Void) -> [Bool?] {
+            host.keyboards = []
+            change()
+            settle()
+            return host.keyboards.filter { $0 != false }
+        }
+        view.opensKeyboard = false
+        XCTAssertEqual(asks { window.makeFirstResponder(view) }, [])
+        XCTAssertFalse(host.keyboards.isEmpty)
+        for _ in 0..<2 { XCTAssertEqual(asks { press(point(4)) }, [true]) }
+        XCTAssertEqual(asks { view.opensKeyboard? = true }, [true])
+        view.opensKeyboard = nil
+        XCTAssertEqual(Set(asks { press(point(5)) }), [nil])
+        XCTAssertNil(view.opensKeyboard)
+    }
+
     func testAMouseSelectionInAnEditorIsOffered() {
         press(point(4))
         XCTAssertEqual(offered, [])
