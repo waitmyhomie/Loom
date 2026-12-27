@@ -6,18 +6,13 @@ import XCTest
 final class HitTargetsTests: XCTestCase {
     private final class Host: LoomTextHitHost {
         let runtime: LoomRuntime
-        var occluder: String?
-        var asked = 0
 
         init(_ source: String) throws {
             runtime = LoomRuntime(document: try LoomCompiler.compile(source), trust: .app)
             _ = runtime.flush()
         }
 
-        func activeTextInteractionOccluder() -> String? { occluder }
-
         func hit(_ e: Element, _ p: CGPoint, _ match: (Element) -> Bool) -> (Element, CGPoint)? {
-            asked += 1
             for child in e.children.reversed() { if let found = hit(child, p, match) { return found } }
             return match(e) ? (e, p) : nil
         }
@@ -58,9 +53,7 @@ final class HitTargetsTests: XCTestCase {
     }
 
     private func page(occluder: String?) throws -> Host {
-        let host = try Host("ZStack { Text(\"behind\").selectable().id(\"text\"); Rect().id(\"cover\"); Rect().id(\"front\") }.id(\"root\")")
-        host.occluder = occluder
-        return host
+        try Host("\(occluder.map { "meta textInteractionOccluder = \"\($0)\"\n" } ?? "")ZStack { Text(\"behind\").selectable().id(\"text\"); Rect().id(\"cover\"); Rect().id(\"front\") }.id(\"root\")")
     }
 
     private func isText(_ e: Element) -> Bool { e.kind == .text && e.style.selectable }

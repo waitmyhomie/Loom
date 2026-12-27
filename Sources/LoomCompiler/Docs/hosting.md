@@ -54,7 +54,7 @@ A native or Loom view under a `.none` native still takes the click. `.subviews` 
 
 ### Text interaction overlays
 
-In an app-trusted document, `meta textInteractionOccluder = "overlay-id"` blocks pointer text selection, links, spoilers and implicit text menus when the element with that ID comes first in pointer hit order. Use it on an overlay with its own pointer action. Explicit `.onMenu` targets keep their pointer order.
+In an app-trusted document, `meta textInteractionOccluder = "overlay-id"` blocks pointer text selection, links, spoilers, text actions and implicit text menus when the element with that ID comes first in hit order. Use it on an overlay with its own pointer action. Explicit `.onMenu` targets keep their pointer order.
 A container whose pointer ordering must honour its children's z-index can use `meta hitTestDepthContainer`.
 
 ### Native paragraph clicks
