@@ -1,0 +1,50 @@
+name: Windows compare
+on:
+  push:
+    branches: [keyboard-waits-win]
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { GIT_CONFIG_COUNT: 1, GIT_CONFIG_KEY_0: core.longpaths, GIT_CONFIG_VALUE_0: 'true' }
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        state: [after, before]
+        part: [0]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3, persist-credentials: false }
+      - if: matrix.state == 'before'
+        run: git checkout -q HEAD~2 -- Sources Devkit; git status -s | head -20
+      - uses: ./.github/actions/setup-ffmpeg
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config fonts-noto-color-emoji fonts-dejavu xvfb lld > /dev/null
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with: { swift-version: swift-6.4.4-release, swift-build: 6.4.4-RELEASE }
+      - name: Window library
+        run: |
+          cd Devkit/gpui; export CARGO_PROFILE_RELEASE_LTO=off
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo rustc --release --lib --locked --crate-type cdylib --features capture -- -C "link-arg=-MANIFEST:EMBED,ID=2" -C "link-arg=-MANIFESTUAC:NO" -C "link-arg=-MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df'"
+            cp target/release/loom_gpui.dll.lib target/release/loom_gpui.lib; cygpath -w "$PWD/target/release" >> "$GITHUB_PATH"
+          else
+            cargo rustc --release --lib --locked --crate-type cdylib --features capture; echo "LD_LIBRARY_PATH=$PWD/target/release" >> "$GITHUB_ENV"
+          fi
+      - name: Tests
+        run: |
+          set +e +o pipefail
+          cd Devkit/desktop; T=$RUNNER_TEMP; [ "$RUNNER_OS" = Windows ] && T=$(cygpath -u "$T"); export T; mkdir -p $T/logs
+          swift build --build-tests > $T/logs/_build.txt 2>&1; r=$?
+          grep -aE "error:" $T/logs/_build.txt | sort -u | head -20 | sed 's/^/FACT build /'; [ $r = 0 ] || { tail -20 $T/logs/_build.txt; exit 1; }
+          for n in 1 2 3; do for c in ClipTests HostProgramTests HostedPrimarySelectionTests; do
+            timeout 600 swift test --skip-build --filter "^LoomDesktopTests.$c/" > $T/logs/$c$n.txt 2>&1; echo "FACT $n $c exit $? passed $(grep -acE "^Test Case .* passed" $T/logs/$c$n.txt)"
+            tr -d '\r' < $T/logs/$c$n.txt | grep -aE "^Test Case .* failed" | sort -u | sed 's/^/FACT /'
+          done; done
+          cd ../..; MSYS2_ARG_CONV_EXCL=/STACK: swift test -Xlinker /STACK:8388608 --filter "^LoomToolsPortableTests.CheckFixTests/" > $T/logs/fix.txt 2>&1; tr -d '\r' < $T/logs/fix.txt | grep -aE "error:|^Test Case .* failed" | cut -c1-260 | sort -u | sed 's/^/FACT /'; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'logs-${{ matrix.os }}-${{ matrix.state }}-${{ matrix.part }}', path: '${{ runner.temp }}/logs' }
