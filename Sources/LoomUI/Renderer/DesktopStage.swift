@@ -1260,7 +1260,8 @@ public final class DesktopStage: LoomWindowSystem {
         let caret = view.convert(input.rect(for: input.selection)?.rect ?? .zero, to: nil), selection = input.selection, marked = input.markedRange
         let isComposing = marked.location != NSNotFound
         RenderWindows.current.publish(RenderedField(session: session, text: input.string, anchor: UInt32(selection.location), caret: UInt32(NSMaxRange(selection)),
-                                                    marked: isComposing ? UInt32(marked.location)..<UInt32(NSMaxRange(marked)) : nil, frame: caret))
+                                                    marked: isComposing ? UInt32(marked.location)..<UInt32(NSMaxRange(marked)) : nil, frame: caret, opensKeyboard: view.opensKeyboard))
+        view.opensKeyboard? = false
         onFieldSync?(input)
     }
 

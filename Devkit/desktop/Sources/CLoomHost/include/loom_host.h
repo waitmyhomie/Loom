@@ -22,6 +22,9 @@ typedef struct {
 bool loom_android_dark(void);
 void loom_android_leave(void);
 LoomHostRect loom_android_insets(void);
+void loom_host_keyboard(uint32_t session, bool waits, bool asked);
+#else
+static inline void loom_host_keyboard(uint32_t session, bool waits, bool asked) {}
 #endif
 
 typedef struct {
