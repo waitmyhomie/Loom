@@ -11,7 +11,7 @@ extension Screen {
     }
 
     func textActionHit(at p: CGPoint) -> LoomTextActionHit? {
-        guard runtime.document.uses(.onTextAction), let (e, local) = hit(p, { $0.kind == .text && !$0.style.disabled }), let hosted = type.hosted(e), !hosted.actions.isEmpty, LoomTextActionRules.handler(of: e) != nil else { return nil }
+        guard runtime.document.uses(.onTextAction), let (e, local) = hitTextInteraction(at: p, matching: { Self.enabledText($0) && type.hosted($0)?.actions.isEmpty == false }), let hosted = type.hosted(e), LoomTextActionRules.handler(of: e) != nil else { return nil }
         let origin = hosted.origin(in: e)
         return hosted.action(at: CGPoint(x: local.x - origin.x, y: local.y - origin.y)).map { hosted.hit($0.index, in: e, frame: $0.frame) }
     }

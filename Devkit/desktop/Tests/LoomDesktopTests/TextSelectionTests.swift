@@ -1,5 +1,7 @@
+import CLoomHost
 @testable import LoomDesktop
 @testable import LoomRenderer
+@testable import LoomUI
 import LoomCore
 import XCTest
 
@@ -181,6 +183,44 @@ final class TextSelectionTests: DesktopTextTestCase {
         let rects = screen.type.placed(screen.runtime.root).rects(0..<25), first = try XCTUnwrap(rects.first), last = try XCTUnwrap(rects.last)
         let band = try XCTUnwrap(TestPNG.decode(image)).rgb(Int(first.minX.rounded()), Int((first.maxY + last.minY) / 2))
         XCTAssertEqual([band.r, band.g, band.b], [255, 0, 0])
+    }
+
+    private let middle = CGPoint(x: 100, y: 20), cover = "Rect().fill(.clear).frame(width: 200, height: 40).onTap { emit(\"cover\") }.onLongPress { emit(\"held\") }.id(\"cover\")"
+
+    private func page(_ text: String, under top: String, trust: LoomTrust = .app) throws -> Screen {
+        try open("meta textInteractionOccluder = \"cover\"\nstate text = nil\nZStack { \(text).font(size: 20).textAlign(.center).frame(width: 200, height: 40).id(\"text\"); \(top) }", size: CGSize(width: 200, height: 40), trust: trust, held: true)
+    }
+
+    private func answer(_ screen: Screen) -> [String] {
+        events = []
+        screen.move(middle, held: false)
+        screen.frame(CGSize(width: 200, height: 40), scale: 1, time: 0)
+        screen.click(middle)
+        return events + (screen.shownCursor == .some(UInt32(LOOM_CURSOR_POINTING_HAND)) ? ["hand"] : [])
+    }
+
+    func testTheTextWithTheLinkAnswersUnlessTheOccluderCoversIt() throws {
+        let plain = "Text(\"8:45\").frame(width: 200, height: 40)", link = "Text(\"[Terms](terms)\").markdown().onLink { emit(\"link\") }", hidden = "Text { Span(\"MMMM\").spoiler() }.onTextAction { emit(\"act\", phase) }"
+        for (text, heard) in [(link, "link"), (hidden, "act reveal")] {
+            XCTAssertEqual(answer(try page(text, under: plain)), [heard, "hand"])
+            XCTAssertEqual(answer(try page(text, under: cover)), ["cover"])
+            XCTAssertEqual(answer(try page(text, under: cover, trust: .untrusted)), [heard, "hand"])
+        }
+        XCTAssertNotNil(try page(link, under: cover).holdDelay(middle))
+        XCTAssertNil(try page(link, under: cover, trust: .untrusted).holdDelay(middle))
+        let screen = try page("Text(\"wonderful\").selectable()", under: plain)
+        screen.click(middle, clicks: 2)
+        XCTAssertEqual(screen.selectedText, "wonderful")
+    }
+
+    func testTheTextWithTheActionAnswersUnlessTheOccluderCoversIt() throws {
+        let label = LoomCoreTextBackend.Label("wonderful", font: .systemFont(ofSize: 20), color: .black)
+        let layout = try XCTUnwrap(label.layout(width: 200)).withActions([LoomHostTextAction(range: NSRange(location: 0, length: 9), id: "act")]).withFixedColors()
+        for (top, heard) in [("Text(\"8:45\").frame(width: 200, height: 40)", ["act enter", "act tap", "hand"]), (cover, ["cover"])] {
+            let screen = try page("Text(spans: [[\"text\": \"wonderful\"]]).onTextAction { emit(\"act\", phase) }", under: top), hosted = HostedText(layout, generation: 1, palette: screen.painter.palette)
+            screen.type.hostedText = { _ in hosted }
+            XCTAssertEqual(answer(screen), heard)
+        }
     }
 
     #if os(Linux)
