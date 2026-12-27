@@ -203,7 +203,7 @@ impl Frame {
                 } else if let Coverage::Mask(cutoff) = surface.coverage {
                     self.shadow.cast(world, surface.culls, Some(&|w, _, _| opacity(v, surface, w) >= cutoff - 0.001));
                 } else {
-                    self.shadow.cast(world, surface.culls, None);
+                    self.shadow.cast_later(world, surface.culls)?;
                 }
             }
             let key = surface.shader_range.as_ref().map_or(0, |range| (range.start + source as u32) * 8 + 1);

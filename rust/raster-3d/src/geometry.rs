@@ -279,6 +279,7 @@ pub(crate) struct Frame {
     pub linear: bool,
     pub diffuse_only: bool,
     pub shadow: ShadowMap,
+    pub lanes: usize,
     pub first_blend: usize,
     pub front: Option<bool>,
     pub blends: Blends,
@@ -468,7 +469,7 @@ impl Frame {
         self.linear = view.linear;
         self.light.prepare(&view.light);
         if let Some(projection) = self.light.projection {
-            self.shadow.begin(projection)?
+            self.shadow.restart(projection, self.lanes)?
         } else {
             self.shadow = ShadowMap::default()
         }
@@ -577,6 +578,7 @@ impl Frame {
         self.add_panels(scene)?;
         self.first_emission = self.triangles.len();
         self.add_emitters(scene)?;
+        self.shadow.settle()?;
         if eligible && self.surfaces.len() == scene.instances.len() {
             self.cache.view = view.view_proj;
             self.cache.limit = view.triangles;

@@ -227,8 +227,8 @@ impl Frame {
             let (left, right) = (sub(middle, x), add(middle, x));
             let corners = [sub(left, y), sub(right, y), add(right, y), add(left, y)];
             if panel.casts && scene.view.light.projection.is_some() {
-                self.shadow.cast([corners[0], corners[1], corners[2]], false, None);
-                self.shadow.cast([corners[0], corners[2], corners[3]], false, None);
+                self.shadow.cast_later([corners[0], corners[1], corners[2]], false)?;
+                self.shadow.cast_later([corners[0], corners[2], corners[3]], false)?;
             }
             let base = self.vertices.len() as u32;
             let mut place = |world: [f32; 3], normal, uv| {

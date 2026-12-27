@@ -492,6 +492,12 @@ impl Renderer {
         let ascii = scene.view.ascii;
         let frame = Arc::get_mut(&mut self.frame).ok_or(Error::Worker)?;
         let previous = self.unfiltered.take();
+        let lanes = if self.requested != 0 {
+            self.requested
+        } else {
+            *self.cores.get_or_insert_with(|| thread::available_parallelism().map_or(1, usize::from))
+        };
+        frame.lanes = lanes.min(MAX_LANES);
         let unchanged = frame.prepare(scene, width, height)?;
         frame.animates_clouds = scene.view.clouds_moving && frame.light.clouds.is_some() && frame.receives_sun(scene);
         let mode = (self.requested, shared.is_some());
@@ -506,13 +512,8 @@ impl Renderer {
         }
         let pooled = bands.is_none() && (owned || !ascii);
         let bands = bands.unwrap_or(0..frame.bands.len());
-        let count = if self.requested != 0 {
-            self.requested
-        } else {
-            let cores = *self.cores.get_or_insert_with(|| thread::available_parallelism().map_or(1, usize::from));
-            (area / 32768).clamp(1, MAX_LANES).min(cores)
-        }
-        .min(bands.len());
+        let count = if self.requested != 0 { self.requested } else { (area / 32768).clamp(1, MAX_LANES).min(lanes) }
+            .min(bands.len());
         if let Some(shared) = shared
             && pooled
             && count > 1
