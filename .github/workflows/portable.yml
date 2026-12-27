@@ -1,0 +1,25 @@
+name: Portable LoomUI
+on: { push: { branches: [keyboard-waits-portable] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix: { state: [after, before] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3, persist-credentials: false }
+      - if: matrix.state == 'before'
+        run: git checkout -q HEAD~2 -- Sources
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with: { swift-version: swift-6.4.4-release, swift-build: 6.4.4-RELEASE }
+      - run: |
+          set +e +o pipefail
+          swift build --build-tests > build.txt 2>&1; echo "FACT build $?"; grep -aE "error:" build.txt | sort -u | head | sed 's/^/FACT /'
+          for r in A-B C-D E-F G-H I-L M-O P-R S-S T-Z; do
+            swift test --skip-build --filter "^LoomUIPortableTests\\.[$r]" > $r.txt 2>&1; echo "FACT $r exit $? passed $(grep -acE '^Test Case .* passed' $r.txt)"
+            grep -aE "^Test Case .* failed|error: -|Fatal" $r.txt | sed -E 's/ \([0-9.]+ seconds\)//' | sort -u | cut -c1-250 | head -20 | sed "s/^/FACT /"
+          done
