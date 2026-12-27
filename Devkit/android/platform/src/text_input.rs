@@ -1,8 +1,24 @@
-use crate::{activity, ime, ime::ImeCommand};
+use crate::{
+    activity, ime,
+    ime::ImeCommand,
+    keyboard::{Action, Keyboard},
+};
 use gpui::{FocusId, PlatformInputHandler};
 use safer_ffi::prelude::*;
-use std::ops::Range;
+use std::{cell::RefCell, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
+
+thread_local! {
+    static KEYBOARD: RefCell<Keyboard> = const { RefCell::new(Keyboard::new()) };
+}
+
+#[ffi_export]
+pub fn loom_host_keyboard(session: u32, waits: bool, asked: bool) {
+    KEYBOARD.with_borrow_mut(|keyboard| keyboard.publish(session, waits, asked));
+    if asked {
+        activity::wake();
+    }
+}
 
 const MULTILINE: u32 = 1;
 const SECURE: u32 = 4;
@@ -249,7 +265,7 @@ impl TextInput {
     }
 
     pub fn show_again(&self) {
-        if self.is_active() {
+        if self.is_active() && KEYBOARD.with_borrow(Keyboard::opens_on_touch) {
             activity::show_keyboard(true);
         }
     }
@@ -269,6 +285,11 @@ impl TextInput {
         };
         let focus = handler.focus_id();
         let is_new = self.session == 0 || self.focus != focus || self.flags != flags;
+        match KEYBOARD.with_borrow_mut(|keyboard| keyboard.follow(is_new)) {
+            Action::Wait => return self.end(),
+            Action::Show => activity::show_keyboard(true),
+            Action::Sync => {}
+        }
         if is_new {
             self.last_session += 1;
             self.session = self.last_session;
