@@ -4854,6 +4854,23 @@ fn the_mouse_selects_in_a_field_as_in_swift() {
             page.ensure_field_labels().unwrap();
             let scene = native.proof_scene(&page.snapshot().unwrap()).unwrap();
             capture.render(scene.revision(), Input::Runtime(scene.frame())).unwrap();
+            if action == "down" {
+                let snapshot = page.snapshot().unwrap();
+                let rows = laid_rows(snapshot.layout);
+                for pair in rows.rows.windows(2) {
+                    let row = &pair[0];
+                    let y = row.y + row.height / 2.;
+                    if row.units.end != pair[1].units.start
+                        || row.units.is_empty()
+                        || !(rows.area.y..rows.area.y + rows.area.height).contains(&y)
+                    {
+                        continue;
+                    }
+                    let point = Point { x: rows.area.x + rows.area.width - 1., y };
+                    let character = laid_spot(snapshot.layout, point, true).unwrap();
+                    assert!(row.units.contains(&character), "{name} {at}: {:?} hit {character}", row.units);
+                }
+            }
             let view = laid_room(page.snapshot().unwrap().layout).map(|room| room.view);
             let shown = page.typing().zip(view).map_or("-".to_owned(), |(typing, [shift, scroll])| {
                 let edit = &typing.editor.edit;
