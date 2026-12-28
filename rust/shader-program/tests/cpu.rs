@@ -657,11 +657,15 @@ impl Dice {
         let count = 1 + self.roll(3);
         (0..count)
             .map(|_| match self.roll(if depth == 0 { 3 } else { 6 }) {
-                4 => Stmt::Branch(
-                    self.question(helpers, 1),
-                    self.body(helpers, depth - 1, loops),
-                    self.body(helpers, depth - 1, loops),
-                ),
+                4 => {
+                    let question = self.question(helpers, 1);
+                    let mut parts = [(); 2].map(|_| self.body(helpers, depth - 1, loops));
+                    if !self.is_entry && self.roll(3) == 0 {
+                        parts[self.roll(2) as usize].push(Stmt::Result(Some(Expr::Local(2))));
+                    }
+                    let [yes, no] = parts;
+                    Stmt::Branch(question, yes, no)
+                }
                 5 if loops < 2 => {
                     let mut body = self.body(helpers, depth - 1, loops + 1);
                     if self.roll(3) == 0 {

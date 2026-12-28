@@ -47,6 +47,8 @@ enum FastOp {
     Gate,
     Loop,
     Clear,
+    Guard,
+    Rest,
     Fallback,
     Eval,
     Sample,
@@ -464,11 +466,13 @@ fn flush(block: &mut Vec<Fast>, notes: &mut Notes, out: &mut Vec<Fast>) {
     }
 }
 
-fn is_plain(code: &[Op], f: &Frame) -> bool {
-    match &code[f.body.clone()] {
-        [body @ .., Op::Result] => !body.iter().any(leaves),
-        _ => false,
-    }
+fn returns(body: &[Op]) -> bool {
+    body.iter().any(|op| matches!(op, Op::Result))
+}
+
+struct Early {
+    end: usize,
+    jumps: Vec<usize>,
 }
 
 fn compile_range(
@@ -477,6 +481,7 @@ fn compile_range(
     range: Range<usize>,
     notes: &mut Notes,
     result: Range<usize>,
+    mut early: Option<&mut Early>,
     out: &mut Vec<Fast>,
 ) -> bool {
     let mut pc = range.start;
@@ -488,7 +493,7 @@ fn compile_range(
                 flush(&mut block, notes, out);
                 let gate = out.len();
                 out.push(Fast { op: FastOp::Gate, dst: 0, a: cond as u16, b: yes as u16, c: 0, d: 0 });
-                if !compile_range(code, frames, pc + 1..pc + 1 + skip, notes, result.clone(), out) {
+                if !compile_range(code, frames, pc + 1..pc + 1 + skip, notes, result.clone(), None, out) {
                     return false;
                 }
                 out[gate].dst = out.len() as u16;
@@ -498,22 +503,38 @@ fn compile_range(
                 flush(&mut block, notes, out);
                 let start = out.len();
                 out.push(Fast { op: FastOp::Loop, dst: 0, a: pc as u16, b: 0, c: 0, d: 0 });
-                if !compile_range(code, frames, pc + 1..end, notes, result.clone(), out) {
+                if !compile_range(code, frames, pc + 1..end, notes, result.clone(), None, out) {
                     return false;
                 }
                 out[start].dst = out.len() as u16;
                 pc = end;
             }
-            Op::Call { function, dst } if is_plain(code, &frames[function]) && out.len() < MOST_INLINED => {
+            Op::Call { function, dst } if out.len() < MOST_INLINED => {
                 let f = &frames[function];
                 flush(&mut block, notes, out);
                 let end = (f.result + f.width) as u16;
                 out.push(Fast { op: FastOp::Clear, dst: f.clear as u16, a: end, b: 0, c: 0, d: 0 });
-                if !compile_range(code, frames, f.body.start..f.body.end - 1, notes, result.clone(), out) {
+                let mut inner = Early { end: f.body.end, jumps: Vec::new() };
+                if !compile_range(code, frames, f.body.clone(), notes, result.clone(), Some(&mut inner), out) {
                     return false;
+                }
+                for at in inner.jumps {
+                    let end = out.len() as u16;
+                    let step = &mut out[at];
+                    *(if step.op == FastOp::Guard { &mut step.c } else { &mut step.dst }) = end;
                 }
                 block.extend((0..f.width).map(|k| lower_simple(&Op::Store(dst + k, f.result + k, 1), pc)));
                 pc += 1;
+            }
+            Op::Loop { end, .. } | Op::Branch { end, .. }
+                if let Some(early) = early.as_deref_mut()
+                    && returns(&code[pc + 1..end])
+                    && (matches!(code[pc], Op::Loop { .. }) || returns_from_inside(&code[pc + 1..end], pc + 1)) =>
+            {
+                flush(&mut block, notes, out);
+                early.jumps.push(out.len());
+                out.push(Fast { op: FastOp::Rest, dst: 0, a: pc as u16, b: early.end as u16, c: 0, d: 0 });
+                pc = range.end;
             }
             Op::Loop { end, .. } => {
                 flush(&mut block, notes, out);
@@ -528,8 +549,15 @@ fn compile_range(
             Op::Branch { cond, no, end } => {
                 flush(&mut block, notes, out);
                 let branch_pos = out.len();
-                out.push(Fast { op: FastOp::Branch, dst: end as u16, a: cond as u16, b: 0, c: 0, d: pc as u16 });
-                if !compile_range(code, frames, (pc + 1)..no, notes, result.clone(), out) {
+                let mut guarded = early.as_deref_mut().filter(|_| returns(&code[pc + 1..end]));
+                if let Some(early) = guarded.as_deref_mut() {
+                    early.jumps.push(branch_pos);
+                    let dst = early.end as u16;
+                    out.push(Fast { op: FastOp::Guard, dst, a: cond as u16, b: 0, c: 0, d: pc as u16 });
+                } else {
+                    out.push(Fast { op: FastOp::Branch, dst: end as u16, a: cond as u16, b: 0, c: 0, d: pc as u16 });
+                }
+                if !compile_range(code, frames, (pc + 1)..no, notes, result.clone(), guarded.as_deref_mut(), out) {
                     return false;
                 }
                 let jump_pos = if no < end {
@@ -540,7 +568,7 @@ fn compile_range(
                     None
                 };
                 let no_fast = out.len();
-                if !compile_range(code, frames, no..end, notes, result.clone(), out) {
+                if !compile_range(code, frames, no..end, notes, result.clone(), guarded, out) {
                     return false;
                 }
                 let end_fast = out.len();
@@ -553,6 +581,16 @@ fn compile_range(
                     out[jp].dst = end_fast as u16;
                 }
                 pc = end;
+            }
+            Op::Result if early.is_some() => {
+                flush(&mut block, notes, out);
+                if let Some(early) = early.as_deref_mut()
+                    && pc + 1 != early.end
+                {
+                    early.jumps.push(out.len());
+                    out.push(Fast { op: FastOp::Jump, dst: 0, a: 0, b: 0, c: 0, d: 0 });
+                }
+                pc = range.end;
             }
             Op::Result => {
                 block.push(Fast { op: FastOp::Return, dst: 0, a: 0, b: 0, c: 0, d: 0 });
@@ -579,7 +617,7 @@ pub(super) fn compile(code: &[Op], frames: &[Frame], num_regs: usize) -> Option<
     let mut out = Vec::with_capacity(entry.body.len());
     let mut notes = Notes { aliases: Aliases::new(num_regs), needs: Needs::new(num_regs) };
     let result = entry.result..entry.result + entry.width;
-    if !compile_range(code, frames, entry.body.clone(), &mut notes, result, &mut out) {
+    if !compile_range(code, frames, entry.body.clone(), &mut notes, result, None, &mut out) {
         return None;
     }
     for step in &mut out {
@@ -615,6 +653,21 @@ fn run_fallback<const N: usize>(
         run(code, code, after..entry_end, frames, r, flow, sample);
     }
     false
+}
+
+#[cold]
+#[inline(never)]
+fn run_rest<const N: usize>(
+    code: &[Op],
+    range: Range<usize>,
+    frames: &[Frame],
+    r: &mut [Lanes<N>],
+    flow: &mut Flow,
+    sample: &mut Sampler<'_>,
+) {
+    let mut called = flow.nested();
+    run(code, code, range, frames, r, &mut called, sample);
+    flow.spared += called.spared;
 }
 
 #[inline(never)]
@@ -810,6 +863,19 @@ pub(super) fn run_fast<const N: usize>(
                     }
                     pc = c;
                 }
+            }
+            FastOp::Guard => {
+                let bits = flags(r[a]) & active;
+                if bits == 0 {
+                    pc = b;
+                } else if bits != active {
+                    run_rest(code, (s.d as usize)..dst, frames, r, flow, sample);
+                    pc = c;
+                }
+            }
+            FastOp::Rest => {
+                run_rest(code, a..b, frames, r, flow, sample);
+                pc = dst;
             }
             FastOp::Jump => pc = dst,
             FastOp::Gate => {
