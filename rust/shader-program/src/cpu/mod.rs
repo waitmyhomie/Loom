@@ -159,6 +159,7 @@ impl<const N: usize> Machine<N> {
                 {
                     *kernel = Kernel::Slope(k);
                     machine.slopes = true;
+                    machine.settled = false;
                 }
             }
         }
