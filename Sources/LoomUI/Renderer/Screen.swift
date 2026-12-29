@@ -2129,6 +2129,15 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             pressedToken = token(e, at: local).map { ($0, keep && painter.field?.element !== e) }
             if pressedToken != nil { return }
             guard !keep || painter.field?.element === e else { return }
+            #if LOOM_PORTABLE && !os(Android)
+            if e.kind == .searchField, drawsRustPage, hostingView?.window != nil {
+                focus(nil)
+                if focusInput(e, selectAll: false) {
+                    _ = pressRustField(p, clicks: clicks, modifiers: modifiers)
+                    return
+                }
+            }
+            #endif
             focus(e, notify: false)
             if let field = painter.field, field.element === e {
                 settle(field)

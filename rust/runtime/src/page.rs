@@ -4224,7 +4224,8 @@ impl<'doc> Page<'doc> {
         let instances = self.session.instances();
         let state = self.interaction.as_mut().ok_or(Error::PageFault)?;
         let scene = state.view.scene().ok_or(Error::PageFault)?;
-        if let Some(field) = control.filter(|&id| scene.opens_field(instances, id)) {
+        let is_open_search = |id: u32| focus == Some(id) && instances[id as usize].kind == Kind::SearchField as u8;
+        if let Some(field) = control.filter(|&id| is_open_search(id) || scene.opens_field(instances, id)) {
             return Ok((Some(field), true));
         }
         let is_time = control.is_some_and(|id| instances[id as usize].kind == crate::layout::tree::Kind::TimePicker as u8);
@@ -4311,6 +4312,9 @@ impl<'doc> Page<'doc> {
         let (mut committed, mut takes_press, mut part, mut cell) = (None, None, None, None);
         let was = self.focus();
         if let Typed::Focus(place, press) = input {
+            if let (None, Some(press)) = (place, press) && self.search_clear_press(press.point, surface.grid.factor)?.is_some() {
+                return Ok(Outcome { left: was.is_none(), ..Outcome::default() });
+            }
             let (next, is_under) = self.field_to_focus(place, press)?;
             takes_press = press.map(|_| is_under);
             if let Some(instance) = next.filter(|&instance| is_under && self.is_time(instance)) {
